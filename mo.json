@@ -1,7 +1,7 @@
 [
   {
     "name": "配置 20261207-1159",
-    "expireAt": "0",
+    "expireAt":0,
     "updatedAt": "2026-12-07T04:00:02.082Z",
     "config": {
       "app": "splitPlayerConfig",
