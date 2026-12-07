@@ -51,5 +51,103 @@
       "globalMuted": true,
       "items": []
     }
+  },
+  {
+    "name": "配置 20261207-1818",
+    "owner": "xhm234",
+    "expireAt": "2026-12-10T04:56:00.000Z",
+    "updatedAt": "2026-12-07T10:19:25.629Z",
+    "config": {
+      "app": "splitPlayerConfig",
+      "version": 1,
+      "exportedAt": "2026-12-07T10:19:25.629Z",
+      "layoutId": "l4v",
+      "presetId": "l4v",
+      "customs": [
+        {
+          "cols": 2,
+          "rows": 4,
+          "cells": [
+            {
+              "r": 1,
+              "c": 1,
+              "rs": 4,
+              "cs": 1
+            },
+            {
+              "r": 1,
+              "c": 2,
+              "rs": 2,
+              "cs": 1
+            },
+            {
+              "r": 3,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            },
+            {
+              "r": 4,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            }
+          ]
+        }
+      ],
+      "theme": {
+        "bgH": 0,
+        "bgL": 0,
+        "acH": 210,
+        "acL": 62
+      },
+      "globalMuted": true,
+      "items": [
+        {
+          "index": 0,
+          "url": "https://t36.cdn2020.com/video/m3u8/2026/12/06/2cd602c5/index.m3u8",
+          "title": "",
+          "speedIdx": 1,
+          "volume": 1,
+          "muted": true,
+          "rotation": 0,
+          "fitCover": false,
+          "progress": 77.2
+        },
+        {
+          "index": 1,
+          "url": "https://t36.cdn2020.com/video/m3u8/2026/10/13/eb93bb17/index.m3u8",
+          "title": "",
+          "speedIdx": 1,
+          "volume": 1,
+          "muted": true,
+          "rotation": 0,
+          "fitCover": false,
+          "progress": 76.9
+        },
+        {
+          "index": 2,
+          "url": "https://t36.cdn2020.com/video/m3u8/2026/09/28/c84ab9da/index.m3u8",
+          "title": "",
+          "speedIdx": 1,
+          "volume": 1,
+          "muted": true,
+          "rotation": 0,
+          "fitCover": false,
+          "progress": 76
+        },
+        {
+          "index": 3,
+          "url": "https://t36.cdn2020.com/video/m3u8/2026/09/08/f20e844d/index.m3u8",
+          "title": "",
+          "speedIdx": 1,
+          "volume": 1,
+          "muted": true,
+          "rotation": 0,
+          "fitCover": false,
+          "progress": 76.2
+        }
+      ]
+    }
   }
 ]
