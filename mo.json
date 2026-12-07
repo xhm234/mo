@@ -1,1 +1,55 @@
-[]
+[
+  {
+    "name": "配置 20261207-1810",
+    "owner": "xhm234",
+    "expireAt": "",
+    "updatedAt": "2026-12-07T10:11:14.555Z",
+    "config": {
+      "app": "splitPlayerConfig",
+      "version": 1,
+      "exportedAt": "2026-12-07T10:11:14.555Z",
+      "layoutId": "l2v",
+      "presetId": "l2v",
+      "customs": [
+        {
+          "cols": 2,
+          "rows": 4,
+          "cells": [
+            {
+              "r": 1,
+              "c": 1,
+              "rs": 4,
+              "cs": 1
+            },
+            {
+              "r": 1,
+              "c": 2,
+              "rs": 2,
+              "cs": 1
+            },
+            {
+              "r": 3,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            },
+            {
+              "r": 4,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            }
+          ]
+        }
+      ],
+      "theme": {
+        "bgH": 0,
+        "bgL": 0,
+        "acH": 210,
+        "acL": 62
+      },
+      "globalMuted": true,
+      "items": []
+    }
+  }
+]
