@@ -4,5 +4,69 @@
     "expireAt": 1893456000000,
     "updatedAt": "2026-12-07T04:00:02.082Z",
     "config": {}
+  },
+  {
+    "name": "配置 20261207-1421",
+    "expireAt": "2026-12-10T04:56:00.000Z",
+    "updatedAt": "2026-12-07T06:22:27.137Z",
+    "config": {
+      "app": "splitPlayerConfig",
+      "version": 1,
+      "exportedAt": "2026-12-07T06:22:27.137Z",
+      "layoutId": "l2v",
+      "presetId": "l2v",
+      "customs": [
+        {
+          "cols": 2,
+          "rows": 4,
+          "cells": [
+            {
+              "r": 1,
+              "c": 1,
+              "rs": 4,
+              "cs": 1
+            },
+            {
+              "r": 1,
+              "c": 2,
+              "rs": 2,
+              "cs": 1
+            },
+            {
+              "r": 3,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            },
+            {
+              "r": 4,
+              "c": 2,
+              "rs": 1,
+              "cs": 1
+            }
+          ]
+        }
+      ],
+      "theme": {
+        "bgH": 0,
+        "bgL": 0,
+        "acH": 210,
+        "acL": 62
+      },
+      "globalMuted": true,
+      "items": [
+        {
+          "index": 0,
+          "url": "https://t27.cdn2020.com/video/m3u8/2026/04/26/e76c6c90/index.m3u8",
+          "title": "",
+          "speedIdx": 1,
+          "volume": 1,
+          "muted": true,
+          "rotation": 0,
+          "fitCover": false,
+          "progress": 864.6
+        }
+      ]
+    }
   }
 ]
