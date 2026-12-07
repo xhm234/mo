@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "name": "测试读取",
+    "expireAt": 0,
+    "data": {
+      "videoList": ["https://t27.cdn2020.com/video/m3u8/2026/04/26/e76c6c90/index.m3u8"],
+      "layout": {}
+    }
+  }
+]
