@@ -370,10 +370,11 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 #mmMask .mm-sheet-head{margin-bottom:14px}
 #mmMask .mm-sheet-head h2{font-size:16px;font-weight:400;letter-spacing:0;color:var(--text)}
 #mmMask .cfg-group{margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025)}
-#mmMask .mm-segment{background:none;padding:0;border-radius:0;gap:8px}
-#mmMask .mm-segment button{border:none;background:rgba(255,255,255,.06);color:var(--text-dim);font-size:13px;font-weight:400;letter-spacing:0;padding:9px 0;border-radius:9px}
-#mmMask .mm-segment button.on{background:var(--accent);color:#fff;font-weight:500}
-#mmMask .cfg-check{margin-bottom:12px;font-size:13px;color:var(--text-mid);line-height:1.5}
+#mmMask .mm-segment{background:none;padding:0;border-radius:0;gap:16px}
+#mmMask .mm-segment button{border:none;background:none;color:var(--text-dim);font-size:13px;font-weight:400;letter-spacing:0;padding:6px 0;border-radius:0;position:relative}
+#mmMask .mm-segment button.on{background:none;color:var(--accent);font-weight:600}
+#mmMask .mm-segment button.on::after{content:'';position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:16px;height:2px;border-radius:2px;background:var(--accent)}
+#mmMask .cfg-check{margin-bottom:12px;font-size:13px;color:var(--text-mid);line-height:1.5;padding:0;border:none;background:none;border-radius:0}
 #mmMask .cfg-check:last-child{margin-bottom:0}
 #mmMask .mm-range{accent-color:var(--accent);margin:0}
 #mmMask .mm-sheet-actions{display:flex;gap:8px;margin-top:4px}
@@ -1744,10 +1745,19 @@ class Slot {
     if (!m || this.isAudio) return;
     if (m.tagName !== 'VIDEO') return;
     if (CONFIG.HLS_RE.test(this.srcUrl || '')) return;
-    if (m.videoWidth > 0) return;
+    /* 只要有一点视频轨迹象就保持原样：视频播放逻辑一律不动 */
+    if (m.videoWidth > 0 || m.videoHeight > 0) return;
+    if (typeof m.webkitVideoDecodedByteCount === 'number' && m.webkitVideoDecodedByteCount > 0) return;
     if (!isFinite(m.duration) || !(m.duration > 0)) return;
-    this.isAudio = true;
-    this.refreshView();
+    /* 再等一拍：个别浏览器 loadedmetadata 时 videoWidth 还没填 */
+    const self = this;
+    setTimeout(function () {
+      if (self.media !== m || self.isAudio) return;
+      if (m.videoWidth > 0 || m.videoHeight > 0) return;
+      if (!isFinite(m.duration) || !(m.duration > 0)) return;
+      self.isAudio = true;
+      self.refreshView();
+    }, 260);
   }
 
   _syncRate() {
