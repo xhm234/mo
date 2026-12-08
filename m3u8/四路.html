@@ -77,7 +77,8 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .placeholder .plus{width:44px;height:44px;border-radius:50%;background:var(--text);color:#000;font-size:24px;display:flex;align-items:center;justify-content:center;}
 .placeholder span{font-size:14px;text-align:center;line-height:1.5}
 .audio-card{display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-mid);padding:10px 12px;width:100%;height:100%;box-sizing:border-box;background:radial-gradient(120% 100% at 50% 0%,#1b1b20 0%,#0b0b0d 72%,#000 100%)}
-.audio-card .cover{width:auto;max-width:78%;max-height:64%;aspect-ratio:1/1;border-radius:12px;object-fit:cover;background:#151517;box-shadow:0 6px 22px rgba(0,0,0,.55)}
+.screen.is-audio>video{display:none}
+.audio-card .cover{width:auto;min-width:72px;min-height:72px;max-width:78%;max-height:64%;aspect-ratio:1/1;border-radius:12px;object-fit:cover;background:#151517;box-shadow:0 6px 22px rgba(0,0,0,.55)}
 .audio-card .wave{font-size:32px}
 .audio-card .name{font-size:13px;text-align:center;color:#bbb;word-break:break-all;max-width:96%}
 
@@ -369,8 +370,8 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 #mmMask .mm-sheet-head{margin-bottom:14px}
 #mmMask .mm-sheet-head h2{font-size:16px;font-weight:400;letter-spacing:0;color:var(--text)}
 #mmMask .cfg-group{margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:12px;background:rgba(255,255,255,.025)}
-#mmMask .mm-segment{background:var(--panel-2);padding:4px;border-radius:12px;gap:4px}
-#mmMask .mm-segment button{border:none;background:none;color:var(--text-dim);font-size:13px;font-weight:400;letter-spacing:0;padding:9px 0;border-radius:9px}
+#mmMask .mm-segment{background:none;padding:0;border-radius:0;gap:8px}
+#mmMask .mm-segment button{border:none;background:rgba(255,255,255,.06);color:var(--text-dim);font-size:13px;font-weight:400;letter-spacing:0;padding:9px 0;border-radius:9px}
 #mmMask .mm-segment button.on{background:var(--accent);color:#fff;font-weight:500}
 #mmMask .cfg-check{margin-bottom:12px;font-size:13px;color:var(--text-mid);line-height:1.5}
 #mmMask .cfg-check:last-child{margin-bottom:0}
@@ -598,7 +599,6 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
           <button class="cfg-btn" id="cfgCopy">复制 JSON 文本</button>
           <button class="cfg-btn primary" id="cfgDownload">导出 JSON 文件</button>
         </div>
-        <div class="cfg-note">加密只作为访问门槛，不是高强度保护；不加密时导出内容为明文。</div>
       </div>
 
       <div class="cfg-group">
@@ -758,7 +758,7 @@ const coverPending = new Map();  /* url → 等待中的回调 */
 
 function audioCoverFallback() { return COVER_FALLBACK; }
 
-/* 只读文件头：blob/data 直接切；http(s) 用 Range 取前 256KB（ID3 都在头里） */
+/* 只读文件头：blob/data 直接切；http(s) 先试 Range，被 CORS/预检拦下就退化成整段取回再截 */
 function readHeadBytes(url) {
   return new Promise(function (resolve, reject) {
     if (/^(blob:|data:|file:)/i.test(url)) {
@@ -767,20 +767,26 @@ function readHeadBytes(url) {
         .then(resolve, reject);
       return;
     }
-    var xhr = new XMLHttpRequest();
-    try {
-      xhr.open('GET', url, true);
-      xhr.responseType = 'arraybuffer';
-      xhr.timeout = 12000;
-      try { xhr.setRequestHeader('Range', 'bytes=0-262143'); } catch (e) {}
-      xhr.onload = function () {
-        if (xhr.status >= 200 && xhr.status < 400 && xhr.response) resolve(xhr.response);
-        else reject(new Error('HTTP ' + xhr.status));
-      };
-      xhr.onerror = function () { reject(new Error('network')); };
-      xhr.ontimeout = function () { reject(new Error('timeout')); };
-      xhr.send();
-    } catch (e) { reject(e); }
+    function grab(withRange, onFail) {
+      var xhr = new XMLHttpRequest();
+      try {
+        xhr.open('GET', url, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.timeout = 12000;
+        if (withRange) { try { xhr.setRequestHeader('Range', 'bytes=0-262143'); } catch (e) {} }
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 400 && xhr.response) {
+            var buf = xhr.response;
+            resolve(buf.byteLength > 262144 ? buf.slice(0, 262144) : buf);
+          } else onFail(new Error('HTTP ' + xhr.status));
+        };
+        xhr.onerror = function () { onFail(new Error('network')); };
+        xhr.ontimeout = function () { onFail(new Error('timeout')); };
+        xhr.send();
+      } catch (e) { onFail(e); }
+    }
+    /* Range 头会触发预检，部分图床/音乐 CDN 直接拒绝；失败后不带 Range 再试一次 */
+    grab(true, function () { grab(false, reject); });
   });
 }
 
@@ -1710,6 +1716,7 @@ class Slot {
         this.fitRotated();
         this.tDur.textContent = fmt(m.duration);
         this.progress.max = isFinite(m.duration) ? m.duration : 0;
+        this._detectAudio();
       },
       timeupdate: () => {
         if (this._seeking) return;
@@ -1727,6 +1734,20 @@ class Slot {
     };
     Object.keys(on).forEach(k => m.addEventListener(k, on[k]));
     this._detach = () => { Object.keys(on).forEach(k => m.removeEventListener(k, on[k])); };
+  }
+
+  /* 扩展名认不出来的音频（链接不带 .mp3 / 走跳转 / 接口地址）：
+     元数据到位后如果没有视频轨（videoWidth 恒为 0）但有正常时长，就按音频处理，
+     切成封面卡片，别留一块黑屏 */
+  _detectAudio() {
+    const m = this.media;
+    if (!m || this.isAudio) return;
+    if (m.tagName !== 'VIDEO') return;
+    if (CONFIG.HLS_RE.test(this.srcUrl || '')) return;
+    if (m.videoWidth > 0) return;
+    if (!isFinite(m.duration) || !(m.duration > 0)) return;
+    this.isAudio = true;
+    this.refreshView();
   }
 
   _syncRate() {
@@ -1761,6 +1782,7 @@ class Slot {
     else if (this.rotation === 180) this.screen.classList.add('rot180');
     else if (this.rotation === 270) this.screen.classList.add('rot270');
     this.screen.classList.toggle('cover', this.fitCover);
+    this.screen.classList.toggle('is-audio', !!(this.isAudio && this.media));
 
     this.titleEl.textContent = this.media ? resolveTitle(this.titleOverride, this.name, this.srcUrl) : '';
     this.titleBadge.textContent = this.media
@@ -1939,6 +1961,7 @@ class Slot {
     try { m.currentTime = 0; } catch (e) {}
     this._syncRate();
     if (this.audioCard) this.audioCard.style.display = isAudio ? 'flex' : 'none';
+    if (this.screen) this.screen.classList.toggle('is-audio', !!isAudio);
     if (this.audioName) this.audioName.textContent = this.name || '';
     this._syncCover(url);
     return true;
@@ -4951,11 +4974,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }
     return cfgDialog({
       title: '这条配置已加密',
-      message: '输入 4 位数字密码才能查看内容。连续输错 3 次会锁定 10 分钟。',
       fields: [{
-        key: 'pwd', label: '4 位密码', type: 'password', maxlength: 4,
+        key: 'pwd', type: 'password', maxlength: 4,
         placeholder: '4 位数字',
-        hint: '这条的编号是 ' + (e.no || '—') + '，密码 = 编号 × 2（4 位）。',
       }],
       validate: function (v) { return /^\d{4}$/.test(v.pwd) ? '' : '请输入 4 位数字密码'; },
       okText: '解锁',
@@ -5131,9 +5152,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         ? ('已跳过 ' + dropped + ' 路本地文件：它们只在这台设备上有效，同步出去别的设备也打不开。')
         : '',
       fields: [
-        { key: 'name', label: '配置名称（日期与编号自动生成，不可修改）', value: autoName, readonly: true },
-        { key: 'expire', label: '过期时间（留空为永不过期）', type: 'datetime-local', hint: '留空就是永久有效，不会再自动补一个时间。' },
-        { key: 'enc', type: 'check', value: false, label: '加密本条配置（默认不加密）', hint: '只加密这一条：打开密码为 4 位数字，编号 ' + no + ' ×2 ⇒ ' + pwd + '。不勾选就按明文存放。' },
+        { key: 'name', label: '配置名称', value: autoName, readonly: true },
+        { key: 'expire', label: '过期时间（留空为永不过期）', type: 'datetime-local' },
+        { key: 'enc', type: 'check', value: false, label: '加密本条配置（默认不加密）' },
         { key: 'token', label: 'GitHub PAT', type: 'password', value: patLoad(), placeholder: 'github_pat_… 或 ghp_…', hint: patStorageOk() ? '只需该配置仓库的 Contents 读写权限；勾选「本次标签页临时记住 PAT」才会留在 sessionStorage，关闭标签即清除。' : '无痕/受限模式：PAT 只用于本次提交，立刻丢弃。' },
       ],
       validate: function (v) {
@@ -5416,9 +5437,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var before = mediaOf(el);
     clearWatch();
     try { reloadSlot(slot); } catch (e) {}
-    /* 槽刷新是同步换源：没有生成新的媒体元素，说明这次刷新没起作用 */
-    if (mediaOf(el) === before) { el.__rrDead = true; showFail(el); return; }
-    toast('主框加载异常，自动重试 ' + el.__rrCount + '/' + RETRY_MAX + (why ? '（' + why + '）' : ''));
+    /* 槽刷新是同步换源：有的实现会在同一个媒体元素上原地换 src。
+       这种情况不立刻判死，重新挂一次监控，下一个超时窗口再判，保证 2 次机会用满 */
+    if (mediaOf(el) === before) {
+      if (el.__rrCount >= RETRY_MAX) { el.__rrDead = true; showFail(el); return; }
+      attach(el, before);
+      return;
+    }
+    /* 静默重试：不弹任何文字提示，失败时只留右下角红点 */
   }
 
   function attach(el, media) {
@@ -5454,6 +5480,10 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     if (!media) { clearWatch(); return; }
     if (el !== lastMain) { lastMain = el; el.__rrCount = 0; el.__rrDead = false; }
     if (/^blob:/i.test(srcOf(el, media))) { clearWatch(); hideFail(el); return; }  /* 本地文件不参与 */
+    /* 已经判死但画面自己缓过来了：红点立刻撤掉，别一直挂着 */
+    if (el.__rrDead && hasPicture(media)) {
+      el.__rrDead = false; el.__rrCount = 0; hideFail(el); clearWatch(); return;
+    }
     if (el.__rrDead) { clearWatch(); return; }                                    /* 已判失败，等用户手动再试 */
     if (watch.media === media && watch.el === el) return;
     attach(el, media);
@@ -5478,6 +5508,20 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     });
     window.__rrRootObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
   }
+  /* 兜底：媒体事件不冒泡，用捕获阶段全局接一次。
+     只要主框里的媒体真的播起来了（含用户手动再点播放、或换源后自己缓过来），
+     立刻清监听、清重试计数、撤掉红点，避免红点粘在正常播放的画面上 */
+  document.addEventListener('playing', function (ev) {
+    if (!mmShown()) return;
+    var el = mainSlotEl();
+    if (!el) return;
+    if (ev.target && !el.contains(ev.target)) return;
+    var m = mediaOf(el);
+    if (!m || !hasPicture(m)) return;
+    if (!el.__rrDead && el.__rrCount === 0 && !el.querySelector('.rr-fail')) { clearWatch(); return; }
+    settle(el);
+  }, true);
+
   /* 回到前台补一次判定：后台期间计时器可能被节流 */
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') schedule();
