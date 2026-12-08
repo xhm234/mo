@@ -76,9 +76,10 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#ccc;width:100%;height:100%;cursor:pointer;padding:0 12px;}
 .placeholder .plus{width:44px;height:44px;border-radius:50%;background:var(--text);color:#000;font-size:24px;display:flex;align-items:center;justify-content:center;}
 .placeholder span{font-size:14px;text-align:center;line-height:1.5}
-.audio-card{display:none;flex-direction:column;align-items:center;gap:8px;color:var(--text-mid);padding:0 12px}
+.audio-card{display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--text-mid);padding:10px 12px;width:100%;height:100%;box-sizing:border-box;background:radial-gradient(120% 100% at 50% 0%,#1b1b20 0%,#0b0b0d 72%,#000 100%)}
+.audio-card .cover{width:auto;max-width:78%;max-height:64%;aspect-ratio:1/1;border-radius:12px;object-fit:cover;background:#151517;box-shadow:0 6px 22px rgba(0,0,0,.55)}
 .audio-card .wave{font-size:32px}
-.audio-card .name{font-size:13px;text-align:center;color:#bbb;word-break:break-all}
+.audio-card .name{font-size:13px;text-align:center;color:#bbb;word-break:break-all;max-width:96%}
 
 .progress-row{display:none;padding:4px 12px 8px;background:#000}
 .slot.active .progress-row{display:block}
@@ -251,6 +252,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .mm-card.active{outline:3.5px solid #c98bff;outline-offset:-3px;z-index:3;box-shadow:0 0 22px rgba(176,108,255,.9),0 0 6px rgba(176,108,255,.8),inset 0 0 16px rgba(176,108,255,.45)}
 .mm-card.active .idx{color:#e3ccff;font-weight:700;opacity:.8}
 .mm-card.editing{outline:2px solid #ff5050;outline-offset:-2px;z-index:3}
+/* 音频候选：隐藏黑屏 video，改用封面或占位图铺满卡片 */
+.mm-card.is-audio>video,.mm-card.is-audio>audio{display:none}
+.mm-card .cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#151517;display:none}
+.mm-card.is-audio .cv{display:block}
 #mmStage.por-right .mm-card,#mmStage.por-left .mm-card,#mmStage.lan-left .mm-card,#mmStage.lan-right .mm-card{width:100%;height:auto}
 #mmStage.por-top .mm-card,#mmStage.por-bottom .mm-card,#mmStage.lan-top .mm-card,#mmStage.lan-bottom .mm-card{height:100%;width:auto}
 .mm-card video{width:100%;height:100%;object-fit:cover;playsinline;background:#000;border-radius:6px}
@@ -345,6 +350,13 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 .cfg-f-label{font-size:12px;color:var(--text-dim);margin-bottom:6px}
 .cfg-hint{font-size:11px;color:#888;line-height:1.5;margin:-2px 0 8px}
 .cfg-err{font-size:12px;color:#ff8b8b;min-height:16px;line-height:1.4;margin-bottom:4px}
+/* 勾选项（加密开关等） */
+.cfg-check{display:flex;align-items:center;gap:9px;padding:11px;border-radius:10px;border:1px solid #3a3a40;background:#0a0a0b;cursor:pointer;font-size:13px;color:var(--text);line-height:1.45}
+.cfg-check input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent)}
+.cfg-check span{flex:1;min-width:0}
+.cfg-input[readonly]{opacity:.72;cursor:default}
+/* 云端列表里的加密锁标 */
+.ci-lock{display:inline-block;margin-right:5px;font-size:11px;color:#ffcf6b}
 
 /* ===== 主次播放设置：套用配置管理页面的版式（底部分组卡片 + 勾选项） ===== */
 #mmMask{align-items:flex-end;padding:0;background:rgba(0,0,0,.7)}
@@ -367,13 +379,19 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 #mmMask .mm-sheet-actions button{flex:1;padding:12px 0;border-radius:10px;border:none;background:var(--panel-2);color:var(--text);font-size:14px;font-weight:400;letter-spacing:0}
 #mmMask .mm-sheet-actions .danger{background:rgba(255,80,80,.16);color:#ff9b9b}
 
-/* 主框自动重试：失败留在主画面上的提示条 */
+/* 主框自动重试：重试 2 次仍失败，在主播放框右下角亮一颗红色实心外发光小红点（不再显示文字） */
 .rr-fail{
-  position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;
-  max-width:86%;padding:8px 12px;border-radius:10px;cursor:pointer;
-  background:rgba(0,0,0,.74);border:1px solid rgba(255,120,120,.45);
-  color:#ffb4b4;font-size:12px;line-height:1.4;text-align:center;
+  position:absolute;right:12px;bottom:12px;z-index:8;
+  width:12px;height:12px;border-radius:50%;cursor:pointer;
+  background:#ff3b30;
+  box-shadow:0 0 0 2px rgba(255,59,48,.22),0 0 8px 2px rgba(255,59,48,.85),0 0 18px 6px rgba(255,59,48,.45);
+  animation:rrPulse 1.6s ease-in-out infinite;
 }
+@keyframes rrPulse{
+  0%,100%{opacity:.72;transform:scale(.92)}
+  50%{opacity:1;transform:scale(1.12)}
+}
+@media (prefers-reduced-motion:reduce){ .rr-fail{animation:none} }
 </style>
 </head>
 <body>
@@ -393,16 +411,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
     <div class="mm-sheet-head"><h2>主次播放设置</h2></div>
 
     <div class="cfg-group">
-      <div class="cfg-label">竖屏候选列表位置</div>
-      <div class="mm-segment" data-kind="por">
+      <div class="cfg-label">候选列表位置（横竖屏共用）</div>
+      <div class="mm-segment" data-kind="pos">
         <button data-v="top">上</button><button data-v="bottom">下</button><button data-v="left">左</button><button data-v="right" class="on">右</button>
-      </div>
-    </div>
-
-    <div class="cfg-group">
-      <div class="cfg-label">横屏候选列表位置</div>
-      <div class="mm-segment" data-kind="lan">
-        <button data-v="top">上</button><button data-v="bottom" class="on">下</button><button data-v="left">左</button><button data-v="right">右</button>
       </div>
     </div>
 
@@ -616,7 +627,6 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
           <button class="cfg-btn primary" id="cfgRepoSave">保存设置</button>
         </div>
         <div class="cfg-note" id="cfgRemoteStatus">读取公开配置不需要令牌；只有上传、删除时才临时输入 PAT。</div>
-        <div class="cfg-note" id="cfgRemoteUrl" style="margin-top:6px;font-size:12px;word-break:break-all;opacity:.75"></div>
       </div>
 
       <div class="cfg-group">
@@ -627,13 +637,13 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
           <button class="cfg-btn primary" id="cfgUpload">同步到远程</button>
           <button class="cfg-btn danger" id="cfgDeleteRemote">删除远程配置</button>
         </div>
-        <div class="cfg-note">PAT 只需勾选该配置仓库的 Contents 读写权限；不勾选「记住」时，提交完成即丢弃，不写入任何存储。</div>
+        <div class="cfg-note">PAT 只勾选该配置仓库的 Contents 读写权限即可；删除只能删掉自己上传的配置。</div>
       </div>
 
       <div class="cfg-group">
         <div class="cfg-label">云端配置列表</div>
         <div class="cfg-list" id="cfgRemoteList"></div>
-        <div class="cfg-note">远程配置为公共基础配置，本地 localStorage 优先级更高；加载会覆盖本地，需二次确认。</div>
+        <div class="cfg-note">加载会覆盖本地设置，内置布局不受影响。</div>
       </div>
     </div>
 
@@ -726,6 +736,144 @@ const CONFIG = {
   AUDIO_RE: /\.(mp3|aac|m4a|wav|ogg|flac)(\?|#|$)/i,
   DRAG_THRESHOLD: 8,
 };
+
+/* ==================== 音频封面：ID3 内嵌封面解析 ====================
+   MP3 这类纯音频塞进视频框只有黑底，这里把内嵌封面取出来铺上去。
+   · 有封面 → 显示封面；没有封面 / 跨域读不到 / 格式不认识 → 内置占位图
+   · 全程 try-catch，任何失败都不影响音频本身播放
+   · 只取文件头 256KB，不整首下载 */
+const COVER_FALLBACK = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0" stop-color="#2b2b31"/><stop offset="1" stop-color="#141416"/></linearGradient></defs>' +
+  '<rect width="300" height="300" fill="url(#g)"/>' +
+  '<circle cx="150" cy="150" r="74" fill="none" stroke="#4a4a55" stroke-width="6" stroke-dasharray="10 12"/>' +
+  '<path d="M126 196V118l64-14v72" fill="none" stroke="#8d8d98" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<circle cx="116" cy="199" r="17" fill="#8d8d98"/><circle cx="180" cy="185" r="17" fill="#8d8d98"/>' +
+  '</svg>'
+);
+
+const coverMem = new Map();      /* url → 封面地址（blob: 或占位图） */
+const coverPending = new Map();  /* url → 等待中的回调 */
+
+function audioCoverFallback() { return COVER_FALLBACK; }
+
+/* 只读文件头：blob/data 直接切；http(s) 用 Range 取前 256KB（ID3 都在头里） */
+function readHeadBytes(url) {
+  return new Promise(function (resolve, reject) {
+    if (/^(blob:|data:|file:)/i.test(url)) {
+      fetch(url).then(function (r) { return r.blob(); })
+        .then(function (b) { return b.slice(0, 262144).arrayBuffer(); })
+        .then(resolve, reject);
+      return;
+    }
+    var xhr = new XMLHttpRequest();
+    try {
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.timeout = 12000;
+      try { xhr.setRequestHeader('Range', 'bytes=0-262143'); } catch (e) {}
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 400 && xhr.response) resolve(xhr.response);
+        else reject(new Error('HTTP ' + xhr.status));
+      };
+      xhr.onerror = function () { reject(new Error('network')); };
+      xhr.ontimeout = function () { reject(new Error('timeout')); };
+      xhr.send();
+    } catch (e) { reject(e); }
+  });
+}
+
+/* ID3v2（2.2/2.3/2.4）里找 APIC / PIC 封面帧，其它帧跳过 */
+function parseId3Cover(buf) {
+  try {
+    var b = new Uint8Array(buf);
+    if (b.length < 10 || b[0] !== 0x49 || b[1] !== 0x44 || b[2] !== 0x33) return null; /* "ID3" */
+    var ver = b[3], flags = b[5];
+    var tagSize = ((b[6] & 0x7f) << 21) | ((b[7] & 0x7f) << 14) | ((b[8] & 0x7f) << 7) | (b[9] & 0x7f);
+    var end = Math.min(b.length, 10 + tagSize);
+    var off = 10;
+    if (flags & 0x40) {   /* 扩展头：v2.3 长度不含自身，v2.4 含自身 */
+      var ex = (b[10] << 24) | (b[11] << 16) | (b[12] << 8) | b[13];
+      off += (ver >= 4 ? ex : ex + 4);
+    }
+    var idLen = ver === 2 ? 3 : 4;
+    while (off + (ver === 2 ? 6 : 10) <= end) {
+      var id = '';
+      for (var i = 0; i < idLen; i++) id += String.fromCharCode(b[off + i]);
+      if (!/^[A-Z0-9]{3,4}$/.test(id)) break;
+      var p = off + idLen, size = 0;
+      if (ver === 2) size = (b[p] << 16) | (b[p + 1] << 8) | b[p + 2];
+      else if (ver >= 4) size = ((b[p] & 0x7f) << 21) | ((b[p + 1] & 0x7f) << 14) | ((b[p + 2] & 0x7f) << 7) | (b[p + 3] & 0x7f);
+      else size = (b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3];
+      /* v2.2 帧头是 id(3)+size(3)，没有 flags；v2.3/2.4 是 id(4)+size(4)+flags(2) */
+      var body = p + (ver === 2 ? 3 : 6);
+      if (size <= 0 || body + size > end) break;
+
+      if (id === 'APIC' || id === 'PIC') {
+        var enc = b[body], q = body + 1, mime = '';
+        if (id === 'PIC') {
+          mime = 'image/' + String.fromCharCode(b[q], b[q + 1], b[q + 2]).toLowerCase();
+          if (mime === 'image/jpg') mime = 'image/jpeg';
+          q += 3;
+        } else {
+          var s = q;
+          while (q < body + size && b[q] !== 0) q++;
+          var m = '';
+          for (var k = s; k < q; k++) m += String.fromCharCode(b[k]);
+          mime = m;
+          q++;
+        }
+        q++;  /* 图片类型 1 字节 */
+        if (enc === 1 || enc === 2) {   /* UTF-16 描述，双字节终止 */
+          while (q + 1 < body + size && !(b[q] === 0 && b[q + 1] === 0)) q += 2;
+          q += 2;
+        } else {
+          while (q < body + size && b[q] !== 0) q++;
+          q++;
+        }
+        var data = b.subarray(q, body + size);
+        if (data.length < 64) return null;
+        if (!/^image\//i.test(mime)) {
+          if (data[0] === 0xff && data[1] === 0xd8) mime = 'image/jpeg';
+          else if (data[0] === 0x89 && data[1] === 0x50) mime = 'image/png';
+          else if (data[0] === 0x47 && data[1] === 0x49) mime = 'image/gif';
+          else mime = 'image/jpeg';
+        }
+        return new Blob([data], { type: mime });
+      }
+      off = body + size;
+    }
+  } catch (e) {}
+  return null;
+}
+
+/* 对外：给一个音频地址，回调里拿到封面（拿不到就是占位图），同一地址只解一次 */
+function loadAudioCover(url, cb) {
+  var done = typeof cb === 'function' ? cb : function () {};
+  if (!url) { done(COVER_FALLBACK); return; }
+  if (coverMem.has(url)) { done(coverMem.get(url)); return; }
+  if (coverPending.has(url)) { coverPending.get(url).push(done); return; }
+  coverPending.set(url, [done]);
+  function finish(src) {
+    coverMem.set(url, src);
+    var arr = coverPending.get(url) || [];
+    coverPending.delete(url);
+    for (var i = 0; i < arr.length; i++) { try { arr[i](src); } catch (e) {} }
+  }
+  readHeadBytes(url).then(function (buf) {
+    var blob = null;
+    try { blob = parseId3Cover(buf); } catch (e) { blob = null; }
+    if (!blob) { finish(COVER_FALLBACK); return; }
+    var src = '';
+    try { src = URL.createObjectURL(blob); } catch (e) { src = ''; }
+    finish(src || COVER_FALLBACK);
+  }).catch(function () { finish(COVER_FALLBACK); });
+}
+
+window.__audioCover = loadAudioCover;
+window.__audioCoverFallback = audioCoverFallback;
+window.__isAudioSrc = function (u) { try { return CONFIG.AUDIO_RE.test(String(u || '')); } catch (e) { return false; } };
 
 const ICON = {
   volume: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>',
@@ -1343,7 +1491,7 @@ const SLOT_TPL = `
 <div class="screen">
   <div class="title-bar"><span class="t-badge"></span><span class="t-name"></span></div>
   <div class="placeholder"><div class="plus">+</div></div>
-  <div class="audio-card"><div class="wave">🎵</div><div class="name"></div></div>
+  <div class="audio-card"><img class="cover" alt=""><div class="name"></div></div>
   <div class="center-ctrl">
     <button class="act-back30">⟲30</button>
     <button class="main-play act-toggle">▶</button>
@@ -1413,6 +1561,7 @@ class Slot {
     this.titleBadge = q('.t-badge');
     this.placeholder = q('.placeholder');
     this.audioCard = q('.audio-card');
+    this.audioCover = q('.audio-card .cover');
     this.audioName = q('.audio-card .name');
     this.center = q('.center-ctrl');
     this.progress = q('.progress');
@@ -1602,6 +1751,7 @@ class Slot {
       this.placeholder.style.display = 'none';
       this.audioCard.style.display = this.isAudio ? 'flex' : 'none';
       this.audioName.textContent = this.name || '';
+      this._syncCover();
     } else {
       this.placeholder.style.display = 'flex';
       this.audioCard.style.display = 'none';
@@ -1626,6 +1776,22 @@ class Slot {
     this._updateMuteUI();
     refreshCloseBtn();
     refreshWakeLock();
+  }
+
+  /* 音频封面：先铺占位图，ID3 解析到真封面再换上；同一个源只解一次 */
+  _syncCover(overrideUrl) {
+    const img = this.audioCover;
+    if (!img) return;
+    if (!this.isAudio) return;
+    const u = overrideUrl || this.srcUrl || (this.objUrl || '');
+    if (this._coverSrc === u && img.getAttribute('src')) return;
+    this._coverSrc = u;
+    img.setAttribute('src', COVER_FALLBACK);
+    const self = this;
+    loadAudioCover(u, src => {
+      if (self.audioCover !== img || self._coverSrc !== u) return;
+      if (src) img.setAttribute('src', src);
+    });
   }
 
   _teardownMedia() {
@@ -1774,6 +1940,7 @@ class Slot {
     this._syncRate();
     if (this.audioCard) this.audioCard.style.display = isAudio ? 'flex' : 'none';
     if (this.audioName) this.audioName.textContent = this.name || '';
+    this._syncCover(url);
     return true;
   }
 
@@ -2736,7 +2903,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => listEl.addEventListener(ev, endDrag));
 
   const mmState = {
-    porPos: 'right', lanPos: 'bottom', size: 'standard',
+    porPos: 'right', lanPos: 'right', size: 'standard',
     showProgress: true, audioFollowMain: true, loop: true,
     active: 0, editMode: false, videos: [], scrollOn: false, scrollSpeed: 3,
     /* 主窗控制条：默认隐藏，轻点才出现；设置里打开「主窗控制条」才自动弹出 */
@@ -3053,7 +3220,20 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
        否则横排时先按竖屏算成一条细卡，元数据一到突然变宽，看着就是一跳 */
     card.style.setProperty('--ar', isVertical() ? (9 / 16) : (16 / 9));
 
-    const vid = document.createElement('video');
+    /* 音频候选：video 放音频只会是黑块，改挂封面图（取不到封面就用占位图） */
+    const isAudioCard = typeof window.__isAudioSrc === 'function' ? window.__isAudioSrc(v.src) : false;
+    const vid = document.createElement(isAudioCard ? 'audio' : 'video');
+    if (isAudioCard) {
+      card.className += ' is-audio';
+      const cv = document.createElement('img');
+      cv.className = 'cv';
+      cv.alt = '';
+      try { cv.src = window.__audioCoverFallback ? window.__audioCoverFallback() : ''; } catch (e) {}
+      card.appendChild(cv);
+      if (window.__audioCover) {
+        window.__audioCover(v.src, function (src) { if (src) cv.src = src; });
+      }
+    }
     vid.src = v.src;
     vid.muted = true;
     vid.playsInline = true;
@@ -3063,8 +3243,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     vid.preload = 'metadata';
     vid.autoplay = true;
     vid.addEventListener('loadedmetadata', () => {
-      const r = vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 9 / 16;
-      card.style.setProperty('--ar', r);
+      /* 音频没有画面尺寸，保留按方向猜的比例，别被 9:16 强行改掉 */
+      if (!isAudioCard) {
+        const r = vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight : 9 / 16;
+        card.style.setProperty('--ar', r);
+      }
       /* 宽高比到位后卡片尺寸会变（横排靠它算宽），步长和"是否超出候选框"必须重算，
          否则滚动位移与真实卡宽对不上，看着就是一跳一跳。多张卡一起到时合并成一帧再量 */
       scheduleMeasure();
@@ -3447,8 +3630,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       seg.querySelectorAll('button').forEach(b => b.classList.remove('on'));
       btn.classList.add('on');
       const kind = seg.dataset.kind, val = btn.dataset.v;
-      if (kind === 'por') mmState.porPos = val;
-      if (kind === 'lan') mmState.lanPos = val;
+      if (kind === 'pos') { mmState.porPos = val; mmState.lanPos = val; }
       if (kind === 'size') mmState.size = val;
       applyOrientation();
     });
@@ -3703,12 +3885,16 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   var STAMP_KEY = 'splitPlayerCfgStamp_v1';   /* 本地配置时间基准，用于版本差异比较 */
   var REPO_KEY = 'splitPlayerRemoteRepo_v1';  /* 只存仓库地址，绝不存令牌 */
   var WARN_KEY = 'splitPlayerCfgWarned_v1';
+  var OWNER_KEY = 'splitPlayerCfgOwners_v1';   /* 本机用过的 GitHub 账号（上传者身份），用于区分"我的/他人" */
+  var MINE_KEY = 'splitPlayerRemoteMine_v1';   /* 自己上传过的配置（持久保存，刷新仍在） */
   var REMOTE_MAX = 40;
   var ITEM_MAX = 24;
   var PBKDF2_ITER = 150000;
 
   var byId = function (id) { return document.getElementById(id); };
-  var remoteList = [];
+  var remoteList = [];      /* 列表展示用的合并结果 */
+  var remoteMine = [];      /* 自己上传的：落本地，刷新仍在 */
+  var remoteOthers = [];    /* 别人上传的：只在内存，刷新即清空 */
 
   /* ---------------- 小工具 ---------------- */
   function num(v, def, min, max) {
@@ -3837,11 +4023,59 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     };
   }
 
-  function normalizeConfig(raw) {
+  /* 配置标识校验：所有入口（本地导入 / 云端加载 / 版本覆盖）都走这一个函数，电脑手机判定完全一致
+     · app 存在且匹配      → 通过
+     · app 存在但不匹配    → 拒绝（并说明实际值）
+     · app 缺失但结构像配置 → 通过（旧版/极简配置），自动补 app
+     · app 缺失且结构不像   → 拒绝 */
+  var APP_ALIAS = [APP_ID, 'splitPlayerConfig', 'splitplayerconfig', 'splitPlayer', 'split-player-config'];
+  function looksLikeConfig(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    var keys = ['layoutId', 'presetId', 'customs', 'theme', 'items', 'globalMuted'];
+    for (var i = 0; i < keys.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(o, keys[i])) return true;
+    }
+    return false;
+  }
+  function checkConfigApp(raw, where) {
+    var tag = where ? ('[' + where + '] ') : '';
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      cfgWarn(tag + '配置标识校验：内容不是对象');
+      return { ok: false, reason: '内容不是配置对象', filled: false, app: '' };
+    }
+    var app = typeof raw.app === 'string' ? raw.app : '';
+    if (app) {
+      if (APP_ALIAS.indexOf(app) >= 0) {
+        cfgLog(tag + '配置标识校验：app=' + app + ' ⇒ 匹配');
+        return { ok: true, reason: 'app 匹配', filled: false, app: app };
+      }
+      cfgWarn(tag + '配置标识校验：app=' + app + ' ⇒ 不匹配（期望 ' + APP_ID + '）');
+      return { ok: false, reason: '配置标识不匹配（app=' + app + '）', filled: false, app: app };
+    }
+    if (looksLikeConfig(raw)) {
+      cfgWarn(tag + '配置标识校验：缺少 app，但含 ' + ['layoutId', 'presetId', 'customs', 'theme', 'items', 'globalMuted']
+        .filter(function (k) { return Object.prototype.hasOwnProperty.call(raw, k); }).join('/') + ' ⇒ 按结构识别为旧版/极简配置，已自动补全');
+      return { ok: true, reason: '缺少 app，按结构识别并补全', filled: true, app: '' };
+    }
+    cfgWarn(tag + '配置标识校验：缺少 app，且没有可识别的配置字段');
+    return { ok: false, reason: '缺少配置标识，可能不是本播放器的配置', filled: false, app: '' };
+  }
+
+  function normalizeConfig(raw, where) {
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch (e) { throw new Error('配置内容是字符串但不是合法 JSON'); }
+    }
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('内容不是配置对象');
-    if (raw.app !== APP_ID) throw new Error('缺少配置标识，可能不是本播放器的配置');
+    var id = checkConfigApp(raw, where || 'normalizeConfig');
+    if (!id.ok) throw new Error(id.reason);
+    if (id.filled) raw = Object.assign({}, raw, { app: APP_ID });
+
     var ver = Number(raw.version);
-    if (!isFinite(ver) || ver < 1) throw new Error('配置版本号无效');
+    if (!isFinite(ver) || ver < 1) {
+      /* 旧版/极简配置可能没有 version，按 1 处理，不再直接判死 */
+      cfgWarn('配置版本号缺失或无效（' + JSON.stringify(raw.version === undefined ? null : raw.version) + '），按 1 处理');
+      ver = 1;
+    }
     if (ver > APP_VER) throw new Error('配置版本高于当前页面，请先更新页面文件');
 
     var out = {
@@ -3965,6 +4199,29 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
           wrap.appendChild(lab);
         }
         var input;
+        if (f.type === 'check') {
+          /* 勾选项：整行可点，值取 checked 布尔值 */
+          var lab2 = document.createElement('label');
+          lab2.className = 'cfg-check';
+          input = document.createElement('input');
+          input.type = 'checkbox';
+          input.checked = !!f.value;
+          input.onchange = f.onchange || null;
+          var sp = document.createElement('span');
+          sp.textContent = f.label || '';
+          lab2.appendChild(input);
+          lab2.appendChild(sp);
+          wrap.appendChild(lab2);
+          refs[f.key] = input;
+          if (f.hint) {
+            var h2 = document.createElement('div');
+            h2.className = 'cfg-hint';
+            h2.textContent = f.hint;
+            wrap.appendChild(h2);
+          }
+          body.appendChild(wrap);
+          return;
+        }
         if (f.type === 'select') {
           input = document.createElement('select');
           input.className = 'cfg-input';
@@ -3980,6 +4237,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
           input.type = f.type || 'text';
           input.placeholder = f.placeholder || '';
           if (f.value != null) input.value = f.value;
+          if (f.readonly) input.readOnly = true;
+          if (f.maxlength) input.maxLength = f.maxlength;
           input.autocomplete = 'off';
           input.spellcheck = false;
         }
@@ -4006,6 +4265,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       okBtn.onclick = function () {
         var v = {};
         fields.forEach(function (f) {
+          if (f.type === 'check') { v[f.key] = !!(refs[f.key] && refs[f.key].checked); return; }
           v[f.key] = refs[f.key] ? String(refs[f.key].value || '').trim() : '';
         });
         if (opts.validate) {
@@ -4111,7 +4371,10 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     try { obj = JSON.parse(raw); } catch (e) { return Promise.reject(new Error('不是合法的 JSON 文本')); }
 
     if (obj && obj.enc === true) {
-      if (obj.app && obj.app !== APP_ID) return Promise.reject(new Error('这不是本播放器的加密配置'));
+      if (obj.app && APP_ALIAS.indexOf(String(obj.app)) < 0) {
+        cfgWarn('本地导入：加密信封 app=' + obj.app + ' 不匹配');
+        return Promise.reject(new Error('这不是本播放器的加密配置'));
+      }
       return cfgDialog({
         title: '输入配置密码',
         message: '该配置已加密，需要正确的密码才能解密加载。',
@@ -4121,9 +4384,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       }).then(function (v) {
         if (!v) throw new Error('已取消');
         return decryptPayload(obj, v.pwd);
-      }).then(normalizeConfig);
+      }).then(function (c) { return normalizeConfig(c, '本地导入(加密)'); });
     }
-    return Promise.resolve().then(function () { return normalizeConfig(obj); });
+    return Promise.resolve().then(function () { return normalizeConfig(obj, '本地导入'); });
   }
 
   byId('cfgPickFile').onclick = function () { byId('cfgFileInput').click(); };
@@ -4178,6 +4441,36 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   function saveRepo(rc) {
     try { localStorage.setItem(REPO_KEY, JSON.stringify(normRepo(rc))); } catch (e) {}
   }
+
+  /* ---------------- 归属：谁上传的配置，只有本人能删 ---------------- */
+  function loadOwners() {
+    try {
+      var a = JSON.parse(localStorage.getItem(OWNER_KEY) || '[]');
+      return Array.isArray(a) ? a.map(String) : [];
+    } catch (e) { return []; }
+  }
+  function rememberOwner(login) {
+    if (!login) return;
+    var a = loadOwners();
+    if (a.indexOf(String(login)) < 0) {
+      a.push(String(login));
+      try { localStorage.setItem(OWNER_KEY, JSON.stringify(a)); } catch (e) {}
+    }
+  }
+  function isMine(e) {
+    if (!e || !e.owner) return false;
+    return loadOwners().indexOf(String(e.owner)) >= 0;
+  }
+  /* 自己上传的配置落在本地，刷新/重开仍在；别人的配置只存在于内存，刷新即清空 */
+  function saveMine(list) {
+    try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function loadMine() {
+    try {
+      var a = JSON.parse(localStorage.getItem(MINE_KEY) || '[]');
+      return Array.isArray(a) ? a.filter(function (x) { return x && (x.config || x.payload); }) : [];
+    } catch (e) { return []; }
+  }
   /* 兼容多种写法：owner/repo、github.com/owner/repo、raw 直链、jsDelivr 直链、owner.github.io 主页 */
   function parseRepoInput(text) {
     var t = String(text || '').trim().replace(/\s+/g, '');
@@ -4226,38 +4519,10 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var el = byId('cfgRemoteStatus');
     if (el) el.textContent = msg;
   }
-  /* 面板里直接展示「这次实际请求的地址」，手机上可点开和 Pages 直链对照 */
-  function showRemoteUrl(url) {
-    var box = byId('cfgRemoteUrl');
-    if (!box) return;
-    box.textContent = '';
-    if (!url) return;
-    var a = document.createElement('a');
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = url;
-    a.style.color = 'var(--accent, #4da3ff)';
-    a.style.wordBreak = 'break-all';
-    box.appendChild(a);
-  }
 
-  /* ---------------- 诊断日志：拉取全过程都打到控制台 ---------------- */
-  var LOG_TAG = '[分屏配置]';
-  function cfgLog() {
-    try {
-      var a = Array.prototype.slice.call(arguments);
-      a.unshift(LOG_TAG);
-      console.log.apply(console, a);
-    } catch (e) {}
-  }
-  function cfgWarn() {
-    try {
-      var a = Array.prototype.slice.call(arguments);
-      a.unshift(LOG_TAG);
-      console.warn.apply(console, a);
-    } catch (e) {}
-  }
+  /* 调试日志已移除：按需求不再向控制台输出任何配置相关日志 */
+  function cfgLog() {}
+  function cfgWarn() {}
 
   /* ---------------- 带超时的网络请求（统一 no-store，避免 CDN/内核缓存） ---------------- */
   var NET_TIMEOUT = 12000;
@@ -4297,6 +4562,32 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       var e2 = new Error(msg);
       e2.__net = true;
       throw e2;
+    });
+  }
+
+  /* XHR 兜底：部分手机浏览器 / file:// 页面会拦 fetch，但允许 XHR 读公开文件 */
+  function xhrGetText(url, timeout) {
+    return new Promise(function (resolve, reject) {
+      var xhr, done = false, limit = timeout || NET_TIMEOUT;
+      function fin(ok, val) {
+        if (done) return;
+        done = true;
+        if (ok) resolve(val); else reject(val instanceof Error ? val : new Error(String(val)));
+      }
+      try { xhr = new XMLHttpRequest(); } catch (e) { fin(false, e); return; }
+      try {
+        xhr.open('GET', url, true);
+        xhr.timeout = limit;
+        xhr.onload = function () {
+          if (xhr.status === 0) { fin(false, new Error('请求被浏览器拦截（状态 0）')); return; }
+          fin(true, { status: xhr.status, text: xhr.responseText || '' });
+        };
+        xhr.onerror = function () { fin(false, new Error('XHR 网络错误或跨域被拦截')); };
+        xhr.ontimeout = function () { fin(false, new Error('请求超时（' + Math.round(limit / 1000) + ' 秒无响应，XHR）')); };
+        xhr.onabort = function () { fin(false, new Error('请求被中断（XHR）')); };
+        cfgLog('请求 → GET（XHR）', url);
+        xhr.send();
+      } catch (e) { fin(false, e); }
     });
   }
 
@@ -4424,15 +4715,21 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         return res.json();
       });
   }
-  function ghDelete(rc, token, sha, message) {
-    var headers = ghHeaders(token);
-    headers['Content-Type'] = 'application/json';
-    return netFetch(contentsUrl(rc), {
-      method: 'DELETE', headers: headers,
-      body: JSON.stringify({ message: message || 'delete configs', sha: sha, branch: rc.branch }),
-    }).then(function (res) {
-      if (!res.ok) throw new Error(ghErr(res.status));
+  /* 整文件删除接口已移除：任何情况下都不对 mo.json 发起 DELETE。
+     删除远程配置只改写数组内容（见 cfgDeleteRemote），删到 0 条时提交空数组 []。 */
+
+  /* 用 PAT 换取 GitHub 账号，用来判定"这条配置是不是我上传的" */
+  function ghWhoami(token) {
+    if (!token) return Promise.reject(new Error('请填写 GitHub PAT'));
+    return netFetch('https://api.github.com/user', { headers: ghHeaders(token) }).then(function (res) {
+      if (res.status === 401) throw new Error('令牌无效或已过期（401）');
+      if (res.status === 403) throw new Error('权限不足或触发限流（403）');
+      if (!res.ok) throw new Error('无法校验令牌身份（' + res.status + '）');
       return res.json();
+    }).then(function (u) {
+      var login = String((u && u.login) || '');
+      if (!login) throw new Error('令牌没有返回账号信息');
+      return login;
     });
   }
 
@@ -4470,17 +4767,32 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         return;
       }
       var cfg = e.config;
+      if (typeof cfg === 'string') {
+        try { cfg = JSON.parse(cfg); e.config = cfg; cfgWarn('  条目' + tag + ' config 是字符串，已按 JSON 解析'); }
+        catch (err) { cfg = null; }
+      }
       if (!cfg || typeof cfg !== 'object') {
+        /* 加密条目：payload 是密文信封，内容读不了，只按过期时间判断去留 */
+        if (e.enc && e.payload && typeof e.payload === 'object') {
+          var exE = expireOf(e);
+          if (exE.state === 'expired') { cfgWarn('  条目' + tag + '「' + (e.name || '未命名') + '」加密条目已过期，过滤'); return; }
+          out.push(e);
+          return;
+        }
         /* 容错：有的文件用 data / payload 承载配置 */
         if (e.data && typeof e.data === 'object') { cfg = e.data; e.config = cfg; cfgWarn('  条目' + tag + ' 用 data 字段承载配置，已自动接管'); }
         else if (e.payload && typeof e.payload === 'object') { cfg = e.payload; e.config = cfg; cfgWarn('  条目' + tag + ' 用 payload 字段承载配置，已自动接管'); }
         else { cfgWarn('  条目' + tag + '「' + (e.name || '未命名') + '」没有 config 字段，跳过'); return; }
       }
       var name = e.name || ('配置' + (i + 1));
+      var idr = checkConfigApp(cfg, '条目' + tag + '「' + name + '」');
       var ex = expireOf(e);
       var tail = (ex.at ? '，' + new Date(ex.at).toLocaleString() : '');
+      var idTxt = idr.ok
+        ? (idr.filled ? '缺 app→按结构识别并补全' : ('app=' + (idr.app || APP_ID) + ' 匹配'))
+        : ('标识异常：' + idr.reason);
       var line = '  条目' + tag + '「' + name + '」expireAt=' + JSON.stringify(e.expireAt === undefined ? null : e.expireAt) +
-        ' → ' + ex.state + '（' + ex.kind + tail + '）';
+        ' → ' + ex.state + '（' + ex.kind + tail + '）| ' + idTxt;
       if (ex.state === 'expired') { cfgWarn(line + ' ⇒ 已过期，过滤'); return; }
       cfgLog(line + ' ⇒ 保留');
       out.push(e);
@@ -4542,21 +4854,35 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         return Promise.reject(new Error(msg));
       }
       var c = cands[i];
-      showRemoteUrl(c.url);
       cfgLog('--- 尝试 [' + c.kind + '] ' + c.url);
-      return netFetch(c.url).then(function (res) {
-        if (!res.ok) {
-          throw new Error('HTTP ' + res.status + (res.status === 404 ? '（分支/文件不存在，或仓库不公开）' : ''));
-        }
-        return res.text();
-      }).then(function (txt) {
-        cfgLog('返回原文 ' + txt.length + ' 字节：\n' + txt.slice(0, 1000) + (txt.length > 1000 ? '\n…（后面还有 ' + (txt.length - 1000) + ' 字节）' : ''));
+
+      function handleText(txt, transport) {
+        cfgLog('返回原文 ' + txt.length + ' 字节（' + transport + '）：\n' + txt.slice(0, 1000) +
+          (txt.length > 1000 ? '\n…（后面还有 ' + (txt.length - 1000) + ' 字节）' : ''));
         var arr = parseRemoteText(txt);
         cfgLog('解析结果：' + arr.length + ' 条');
         var list = filterExpired(arr);
         if (list.length > REMOTE_MAX) cfgLog('超过上限，只保留前 ' + REMOTE_MAX + ' 条');
-        cfgLog('=== 拉取成功：' + list.length + ' 条可用 ===');
+        cfgLog('=== 拉取成功：' + list.length + ' 条可用（来源 ' + c.kind + '/' + transport + '）===');
         return list.slice(0, REMOTE_MAX);
+      }
+
+      return netFetch(c.url).then(function (res) {
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status + (res.status === 404 ? '（分支/文件不存在，或仓库不公开）' : ''));
+        }
+        return res.text().then(function (t) { return handleText(t, 'fetch'); });
+      }).catch(function (e) {
+        /* fetch 被拦（file:// 页面、部分内置浏览器）时，用 XHR 再试一次同一地址 */
+        if (e && e.__net && typeof XMLHttpRequest === 'function') {
+          cfgWarn('fetch 失败（' + e.message + '），改用 XHR 重试同一地址');
+          return xhrGetText(c.url).then(function (r) {
+            cfgLog('XHR 返回状态 ' + r.status);
+            if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status + '（XHR）');
+            return handleText(r.text, 'xhr');
+          });
+        }
+        throw e;
       }).catch(function (e) {
         lastErr = e;
         cfgWarn('[' + c.kind + '] 失败：' + ((e && e.message) || e));
@@ -4566,7 +4892,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     return tryAt(0);
   }
 
-  /* ---------------- 云端列表渲染 ---------------- */
+/* ---------------- 云端列表渲染 ---------------- */
   function renderRemoteList() {
     var box = byId('cfgRemoteList');
     if (!box) return;
@@ -4583,16 +4909,18 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       main.className = 'ci-main';
       var nm = document.createElement('div');
       nm.className = 'ci-name';
-      nm.textContent = e.name || ('配置 ' + (i + 1));
+      nm.textContent = (e.enc ? '🔒 ' : '') + (e.name || ('配置 ' + (i + 1))) + (isMine(e) ? ' · 我的' : '');
       var sub = document.createElement('div');
       sub.className = 'ci-sub';
-      sub.textContent = '更新 ' + fmtTime(e.updatedAt) + (e.expireAt ? ' · 过期 ' + fmtTime(e.expireAt) : ' · 永不过期');
+      sub.textContent = (e.enc ? ('加密 · 编号 ' + (e.no || '—') + ' · ') : '') +
+        '更新 ' + fmtTime(e.updatedAt) + (e.expireAt ? ' · 过期 ' + fmtTime(e.expireAt) : ' · 永不过期') +
+        (isMine(e) ? ' · 本机保存' : ' · 临时（刷新后清空）');
       main.appendChild(nm);
       main.appendChild(sub);
 
       var load = document.createElement('button');
       load.className = 'ci-load';
-      load.textContent = '加载';
+      load.textContent = e.enc ? '解锁' : '加载';
       load.onclick = function () { loadRemoteEntry(e); };
 
       item.appendChild(main);
@@ -4601,14 +4929,102 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     });
   }
 
+  /* ---- 加密条目的 4 位密码：连错 3 次锁 10 分钟（记录在本机，按条目区分） ---- */
+  var LOCK_KEY = 'splitPlayerEncLock_v1';
+  function lockMap() {
+    try { var o = JSON.parse(localStorage.getItem(LOCK_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+  }
+  function lockSave(m) { try { localStorage.setItem(LOCK_KEY, JSON.stringify(m)); } catch (e) {} }
+  function lockKeyOf(e) { return String(e.name || '') + '|' + String(e.no || ''); }
+  function lockLeft(e) {
+    var rec = lockMap()[lockKeyOf(e)];
+    var left = rec && rec.until ? (Number(rec.until) - Date.now()) : 0;
+    return left > 0 ? left : 0;
+  }
+
+  function askEncPassword(e) {
+    var k = lockKeyOf(e);
+    var left = lockLeft(e);
+    if (left > 0) {
+      toast('这条配置已锁定，请 ' + Math.ceil(left / 60000) + ' 分钟后再试');
+      return Promise.resolve(null);
+    }
+    return cfgDialog({
+      title: '这条配置已加密',
+      message: '输入 4 位数字密码才能查看内容。连续输错 3 次会锁定 10 分钟。',
+      fields: [{
+        key: 'pwd', label: '4 位密码', type: 'password', maxlength: 4,
+        placeholder: '4 位数字',
+        hint: '这条的编号是 ' + (e.no || '—') + '，密码 = 编号 × 2（4 位）。',
+      }],
+      validate: function (v) { return /^\d{4}$/.test(v.pwd) ? '' : '请输入 4 位数字密码'; },
+      okText: '解锁',
+    }).then(function (v) {
+      if (!v) return null;
+      return decryptPayload(e.payload, v.pwd).then(function (obj) {
+        var m = lockMap();
+        if (m[k]) { delete m[k]; lockSave(m); }
+        return obj;
+      }).catch(function () {
+        var m = lockMap(), rec = m[k] || { fail: 0, until: 0 };
+        rec.fail = (Number(rec.fail) || 0) + 1;
+        if (rec.fail >= 3) {
+          rec.fail = 0;
+          rec.until = Date.now() + 10 * 60 * 1000;
+          m[k] = rec; lockSave(m);
+          toast('密码连续输错 3 次，已锁定 10 分钟');
+        } else {
+          m[k] = rec; lockSave(m);
+          toast('密码不对，还可以再试 ' + (3 - rec.fail) + ' 次');
+        }
+        return null;
+      });
+    });
+  }
+
   function loadRemoteEntry(e) {
-    if (!e || !e.config) { toast('这条配置没有可用内容'); return; }
+    if (!e) { toast('这条配置没有可用内容'); return; }
     var layoutOnly = byId('cfgImportLayoutOnly').checked;
-    if (!confirm('加载云端配置「' + (e.name || '未命名') + '」会覆盖本地配置，是否继续？')) return;
-    var cfg;
-    try { cfg = normalizeConfig(e.config); } catch (err) { toast('云端配置不合法：' + err.message); return; }
-    applyConfig(cfg, { layoutOnly: layoutOnly });
-    toast('已加载云端配置：' + (e.name || '未命名'));
+    var label = '云端加载「' + (e.name || '未命名') + '」';
+
+    function apply(cfgObj) {
+      if (!cfgObj) return;
+      var cfg;
+      try {
+        cfg = normalizeConfig(cfgObj, label);
+      } catch (err) {
+        toast('云端配置不合法：' + err.message);
+        return;
+      }
+      try {
+        applyConfig(cfg, { layoutOnly: layoutOnly });
+      } catch (err2) {
+        toast('云端配置应用失败：' + (err2.message || '未知错误'));
+        return;
+      }
+      toast('已加载云端配置：' + (e.name || '未命名'));
+    }
+
+    if (e.enc) {
+      if (!e.payload) { toast('这条加密配置内容缺失'); return; }
+      askEncPassword(e).then(apply);
+      return;
+    }
+    if (!e.config) { toast('这条配置没有可用内容'); return; }
+    apply(e.config);
+  }
+
+  /* 拉到列表后统一处理：我的进本地，别人的只留在内存 */
+  function applyFetchedList(list) {
+    var mine = [], others = [];
+    (list || []).forEach(function (e) {
+      if (isMine(e)) mine.push(e); else others.push(e);
+    });
+    saveMine(mine);
+    remoteMine = mine;
+    remoteOthers = others;
+    remoteList = mine.concat(others);
+    renderRemoteList();
   }
 
   /* ---------------- 启动自动拉取 + 版本差异提示 ---------------- */
@@ -4620,7 +5036,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     if (!stamp) return;   /* 本地没有时间基准，不主动打扰 */
 
     var newest = null, newestT = 0;
-    list.forEach(function (e) {
+    /* 加密条目没有明文 config，版本比较只看明文条目，避免弹出无法应用的提示 */
+    list.filter(function (e) { return e && e.config; }).forEach(function (e) {
       var t = Date.parse(e.updatedAt || '') || 0;
       if (t > newestT) { newestT = t; newest = e; }
     });
@@ -4630,25 +5047,23 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     if (!confirm('云端配置「' + (newest.name || '未命名') + '」比本地更新（' + fmtTime(newestT) +
       '），是否用云端配置覆盖本地？点取消则保留本地版本。')) return;
     try {
-      applyConfig(normalizeConfig(newest.config), { layoutOnly: false });
+      applyConfig(normalizeConfig(newest.config, '版本覆盖「' + (newest.name || '未命名') + '」'), { layoutOnly: false });
       toast('已用云端配置覆盖本地');
     } catch (e) { toast('云端配置不合法：' + (e.message || '未知错误')); }
   }
 
   function autoFetchRemote() {
     var rc = loadRepo();
-    if (!rc.owner || !rc.repo) { cfgLog('未配置仓库，跳过自动拉取'); return; }
-    cfgLog('页面启动，自动拉取云端配置…');
+    if (!rc.owner || !rc.repo) return;
     fetchRemote({ repo: rc }).then(function (list) {
-      remoteList = list;
-      renderRemoteList();
+      applyFetchedList(list);
       setRemoteStatus(list.length
-        ? ('已自动拉取 ' + list.length + ' 条云端配置，可在下方选择加载（详细过程见控制台）')
-        : '已连上仓库，但没有可用条目（都在过期或没有 config 字段，详见控制台日志）');
+        ? ('已拉取 ' + remoteMine.length + ' 条自己的配置（本机保存）+ ' + remoteOthers.length + ' 条他人的（临时）')
+        : '已连上仓库，但没有可用条目（可能全部过期或缺少内容）');
       maybeVersionWarn(list);
     }).catch(function (e) {
-      cfgWarn('自动拉取失败，已保留本地配置继续使用：' + ((e && e.message) || e));
-      setRemoteStatus('自动拉取失败（不影响本地使用）：' + ((e && e.message) || '网络异常') + ' · 控制台可看每个地址的详情');
+      /* 网络异常：仅保留本地已保存的自己的配置，不影响播放 */
+      setRemoteStatus('自动拉取失败（不影响使用）：' + ((e && e.message) || '网络异常'));
     });
   }
 
@@ -4657,18 +5072,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     try { rc = readRepoInputsNoSave(); } catch (e) { rc = null; }
     if (!rc) { switchTab('remote'); toast('仓库填写不正确，示例：yourname/split-player-config 或 xxxx.github.io'); return; }
     saveRepo(rc);
-    setRemoteStatus('正在拉取…（打不开列表时按 F12 / Safari 连接电脑查看控制台日志）');
-    cfgLog('手动拉取：' + rc.owner + '/' + rc.repo + ' · ' + rc.branch + ' · ' + rc.path);
+    setRemoteStatus('正在拉取…');
     fetchRemote({ repo: rc }).then(function (list) {
-      remoteList = list;
-      renderRemoteList();
+      applyFetchedList(list);
       setRemoteStatus(list.length
-        ? ('已拉取 ' + list.length + ' 条配置（已过滤过期条目）')
-        : '连上仓库了，但没有可用条目：可能全部过期、缺少 config 字段，或被过期判断过滤，详见控制台');
+        ? ('已拉取 ' + remoteMine.length + ' 条自己的配置（本机保存）+ ' + remoteOthers.length + ' 条他人的（临时）')
+        : '连上仓库了，但没有可用条目：可能全部过期或缺少内容');
     }).catch(function (e) {
-      var msg = (e && e.message) || '未知错误';
-      setRemoteStatus('拉取失败：' + msg + ' · 已尝试 raw / Pages / jsDelivr，控制台可看到每个地址的状态码');
-      cfgWarn('手动拉取失败：' + msg);
+      setRemoteStatus('拉取失败：' + ((e && e.message) || '未知错误'));
     });
   };
   byId('cfgRepoSave').onclick = function () {
@@ -4677,26 +5088,55 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   byId('cfgRepoClear').onclick = function () {
     saveRepo({ owner: '', repo: '' });
     fillRepoInputs();
-    remoteList = [];
+    remoteMine = []; remoteOthers = []; remoteList = [];
     renderRemoteList();
-    setRemoteStatus('已清空仓库设置');
+    setRemoteStatus('已清空仓库设置（本机保存的自己的配置保留）');
   };
+
+/* ---------------- 简易加密：编号 / 密码 ----------------
+     每条加密配置一个 4 位编号，打开密码 = 编号 × 2；
+     结果超过四位数取后四位，不足四位前面补 0。密码只对那一条生效。 */
+  function encNo() {
+    return String(1000 + Math.floor(Math.random() * 9000));
+  }
+  function encPwd(no) {
+    var n = (Number(no) * 2) % 10000;
+    var s = String(isFinite(n) ? n : 0);
+    while (s.length < 4) s = '0' + s;
+    return s.slice(-4);
+  }
 
   /* ---------------- 同步到远程 ---------------- */
   byId('cfgUpload').onclick = function () {
     var rc;
     try { rc = readRepoInputs(); } catch (e) { switchTab('remote'); toast(e.message); return; }
 
+    var cfg = captureConfig(true);
+    /* 本地文件（blob:/file:/data:）只在当前设备有效，直接拦下不进云端，
+       免得别的设备拉下来是一堆打不开的空槽 */
+    var dropped = 0;
+    cfg.items = (cfg.items || []).filter(function (it) {
+      if (it && /^https?:\/\//i.test(String(it.url || ''))) return true;
+      dropped++;
+      return false;
+    });
+
+    var no = encNo();
+    var pwd = encPwd(no);
+    var autoName = '配置 ' + String(dateStamp()).split('-')[0] + '-' + no;
+
     cfgDialog({
       title: '同步到远程',
-      message: '当前配置（含视频链接）将写入公开仓库 ' + rc.owner + '/' + rc.repo + '，任何人都能下载。',
+      message: dropped
+        ? ('已跳过 ' + dropped + ' 路本地文件：它们只在这台设备上有效，同步出去别的设备也打不开。')
+        : '',
       fields: [
-        { key: 'name', label: '配置名称（同名会覆盖）', value: '配置 ' + dateStamp(), placeholder: '例如：晚间四路' },
-        { key: 'expire', label: '过期时间（留空为永不过期）', type: 'datetime-local', hint: '过期的条目在前端加载时会被自动过滤。' },
+        { key: 'name', label: '配置名称（日期与编号自动生成，不可修改）', value: autoName, readonly: true },
+        { key: 'expire', label: '过期时间（留空为永不过期）', type: 'datetime-local', hint: '留空就是永久有效，不会再自动补一个时间。' },
+        { key: 'enc', type: 'check', value: false, label: '加密本条配置（默认不加密）', hint: '只加密这一条：打开密码为 4 位数字，编号 ' + no + ' ×2 ⇒ ' + pwd + '。不勾选就按明文存放。' },
         { key: 'token', label: 'GitHub PAT', type: 'password', value: patLoad(), placeholder: 'github_pat_… 或 ghp_…', hint: patStorageOk() ? '只需该配置仓库的 Contents 读写权限；勾选「本次标签页临时记住 PAT」才会留在 sessionStorage，关闭标签即清除。' : '无痕/受限模式：PAT 只用于本次提交，立刻丢弃。' },
       ],
       validate: function (v) {
-        if (!v.name) return '请填写配置名称';
         if (!v.token) return '请填写 GitHub PAT';
         return '';
       },
@@ -4704,32 +5144,57 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }).then(function (v) {
       if (!v) return;
       setRemoteStatus('正在提交…');
-      return ghGet(rc, v.token).then(function (head) {
-        var list = [];
-        if (head && head.content) {
-          try {
-            var arr = JSON.parse(textFromB64(String(head.content).replace(/\s+/g, '')));
-            if (Array.isArray(arr)) list = arr;
-          } catch (e) { list = []; }
-        }
-        var entry = {
-          name: v.name,
-          expireAt: v.expire ? new Date(v.expire).toISOString() : '',
-          updatedAt: nowIso(),
-          config: captureConfig(true),
-        };
-        var i = -1;
-        list.forEach(function (x, k) { if (x && x.name === v.name) i = k; });
-        if (i >= 0) list[i] = entry; else list.push(entry);
-        if (list.length > REMOTE_MAX) list = list.slice(list.length - REMOTE_MAX);
-        return ghPut(rc, v.token, JSON.stringify(list, null, 2), 'update config: ' + v.name, head ? head.sha : null)
-          .then(function () {
-            patAfterUse(v.token);
-            remoteList = filterExpired(list);
-            renderRemoteList();
-            setRemoteStatus('已提交「' + v.name + '」 · ' + fmtTime(entry.updatedAt) + '（raw/Pages 缓存约 1 分钟内刷新，可点「拉取云端列表」查最新）');
-            toast('已同步到远程仓库');
+      /* 先用 PAT 换出账号，上传的每条配置都记上 owner，删除时可据此判定归属 */
+      return ghWhoami(v.token).then(function (login) {
+        rememberOwner(login);
+        return ghGet(rc, v.token).then(function (head) {
+          var list = [];
+          if (head && head.content) {
+            try {
+              var arr = JSON.parse(textFromB64(String(head.content).replace(/\s+/g, '')));
+              if (Array.isArray(arr)) list = arr;
+            } catch (e) { list = []; }
+          }
+
+          var base = {
+            name: autoName,
+            owner: login,
+            no: no,
+            expireAt: v.expire ? new Date(v.expire).toISOString() : '',
+            updatedAt: nowIso(),
+          };
+
+          var build;
+          if (v.enc) {
+            build = encryptPayload(cfg, pwd).then(function (env) {
+              base.enc = true;
+              base.payload = env;
+              return base;
+            });
+          } else {
+            base.config = cfg;
+            build = Promise.resolve(base);
+          }
+
+          return build.then(function (entry) {
+            var i = -1;
+            list.forEach(function (x, k) { if (x && x.name === entry.name) i = k; });
+            /* 别人的同名配置不允许覆盖 */
+            if (i >= 0 && list[i] && list[i].owner && list[i].owner !== login) {
+              throw new Error('同名配置由「' + list[i].owner + '」创建，请再提交一次');
+            }
+            if (i >= 0) list[i] = entry; else list.push(entry);
+            if (list.length > REMOTE_MAX) list = list.slice(list.length - REMOTE_MAX);
+            return ghPut(rc, v.token, JSON.stringify(list, null, 2), 'update config: ' + entry.name, head ? head.sha : null)
+              .then(function () {
+                patAfterUse(v.token);
+                applyFetchedList(filterExpired(list));
+                setRemoteStatus('已提交「' + entry.name + '」 · ' + fmtTime(entry.updatedAt) +
+                  (v.enc ? ('（已加密 · 打开密码 ' + pwd + '）') : '') + '（已存到本机，刷新仍在）');
+                toast('已同步到远程仓库');
+              });
           });
+        });
       });
     }).catch(function (e) {
       setRemoteStatus('提交失败：' + (e.message || '未知错误'));
@@ -4737,33 +5202,32 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     });
   };
 
-  /* ---------------- 删除远程配置 ---------------- */
+/* ---------------- 删除远程配置 ----------------
+     规则：① 只删数组里的单条条目，永远不删除 mo.json 文件本身（即使删到 0 条也只提交空数组）；
+           ② 用 PAT 换出账号，只允许删 owner 是自己的条目，别人的一条都动不了；
+           ③ 删前确认，明示云端修改会同步到所有设备。 */
   byId('cfgDeleteRemote').onclick = function () {
     var rc;
     try { rc = readRepoInputs(); } catch (e) { switchTab('remote'); toast(e.message); return; }
 
-    var start = remoteList.length ? Promise.resolve(remoteList) : fetchRemote().catch(function () { return []; });
-    start.then(function (entries) {
-      remoteList = entries || [];
-      renderRemoteList();
-      var options = remoteList.map(function (e, i) {
-        return { value: String(i), text: e.name || ('配置 ' + (i + 1)) };
-      });
-      options.push({ value: 'all', text: '整份远程配置文件' });
-
-      return cfgDialog({
-        title: '删除远程配置',
-        message: '删除后网页端无法恢复（GitHub 提交历史里仍可找回）。',
-        fields: [
-          { key: 'target', label: '删除范围', type: 'select', options: options },
-          { key: 'token', label: 'GitHub PAT', type: 'password', value: patLoad(), placeholder: 'github_pat_… 或 ghp_…', hint: patStorageOk() ? '勾选「本次标签页临时记住 PAT」时才会保留在 sessionStorage；否则删除完成即丢弃。' : '无痕/受限模式：PAT 只用于本次删除，立刻丢弃。' },
-        ],
-        validate: function (v) { return v.token ? '' : '请填写 GitHub PAT'; },
-        okText: '删除',
-      }).then(function (v) {
-        if (!v) return;
-        setRemoteStatus('正在删除…');
-        return ghGet(rc, v.token).then(function (head) {
+    var token = '';
+    cfgDialog({
+      title: '删除远程配置',
+      message: '只有上传者本人能删除自己创建的配置。先输入当时使用的 PAT 校验身份，令牌仅用于本次操作。',
+      fields: [{
+        key: 'token', label: 'GitHub PAT', type: 'password', value: patLoad(),
+        placeholder: 'github_pat_… 或 ghp_…',
+        hint: '需要该配置仓库的 Contents 读写权限。',
+      }],
+      validate: function (v) { return v.token ? '' : '请填写 GitHub PAT'; },
+      okText: '校验身份',
+    }).then(function (v) {
+      if (!v) return;
+      token = v.token;
+      setRemoteStatus('正在校验身份…');
+      return ghWhoami(token).then(function (login) {
+        rememberOwner(login);
+        return ghGet(rc, token).then(function (head) {
           if (!head || !head.sha) throw new Error('远程配置文件不存在');
           var list = [];
           try {
@@ -4771,34 +5235,50 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             if (Array.isArray(arr)) list = arr;
           } catch (e) { list = []; }
 
-          if (v.target === 'all') {
-            return ghDelete(rc, v.token, head.sha, 'delete config file').then(function () {
-              patAfterUse(v.token);
-              remoteList = [];
-              renderRemoteList();
-              setRemoteStatus('已删除整份远程配置文件');
-              toast('已删除远程配置');
-            });
+          /* 只挑出归属当前账号的条目，按数组下标定位，删的时候按位删除，不按名字模糊匹配 */
+          var mine = [];
+          list.forEach(function (x, i) { if (x && x.owner === login) mine.push({ idx: i, entry: x }); });
+          if (!mine.length) {
+            throw new Error('账号 ' + login + ' 没有在这里上传过配置，不能删除别人的配置');
           }
 
-          var pick = remoteList[Number(v.target)];
-          var name = pick ? pick.name : '';
-          var out = list.filter(function (x) { return !(x && x.name === name); });
-          if (!out.length) {
-            return ghDelete(rc, v.token, head.sha, 'delete config file').then(function () {
-              patAfterUse(v.token);
-              remoteList = [];
-              renderRemoteList();
-              setRemoteStatus('最后一条已删除，远程文件一并移除');
-              toast('已删除远程配置');
+          var options = mine.map(function (m) {
+            return { value: String(m.idx), text: (m.entry.name || ('配置 ' + (m.idx + 1))) };
+          });
+
+          return cfgDialog({
+            title: '删除远程配置',
+            message: '账号 ' + login + ' 名下有 ' + mine.length + ' 条可删除。这里只移除选中的那一条，不会删除配置文件本身，其他人的配置不受影响。',
+            fields: [{ key: 'target', label: '删除哪一条', type: 'select', options: options }],
+            okText: '下一步',
+          }).then(function (v2) {
+            if (!v2) return;
+            var pick = null;
+            mine.forEach(function (m) { if (String(m.idx) === String(v2.target)) pick = m; });
+            if (!pick) throw new Error('选择已失效，请重新打开');
+            if (!pick.entry || pick.entry.owner !== login) throw new Error('这条配置不属于当前账号，已取消删除');
+
+            var name = pick.entry.name || ('配置 ' + (pick.idx + 1));
+
+            return cfgDialog({
+              title: '确认删除',
+              message: '即将从云端删除「' + name + '」。' +
+                '云端修改会同步到所有设备：其他设备下次拉取云端列表时不再出现这条配置；本机已经加载的设置不会被撤销，本地配置也不受影响。',
+              fields: [],
+              okText: '确认删除',
+            }).then(function (ok) {
+              if (!ok) return;
+              setRemoteStatus('正在删除…');
+              var out = list.filter(function (x, i) { return i !== pick.idx; });
+              return ghPut(rc, token, JSON.stringify(out, null, 2), 'delete config: ' + name, head.sha).then(function () {
+                patAfterUse(token);
+                applyFetchedList(filterExpired(out));
+                setRemoteStatus(out.length
+                  ? ('已删除「' + name + '」，剩余 ' + remoteList.length + ' 条（云端缓存约 1 分钟内刷新）')
+                  : ('已删除「' + name + '」，云端已无配置条目（文件保留为空数组，不会被删除）'));
+                toast('已删除远程配置');
+              });
             });
-          }
-          return ghPut(rc, v.token, JSON.stringify(out, null, 2), 'delete config: ' + name, head.sha).then(function () {
-            patAfterUse(v.token);
-            remoteList = filterExpired(out);
-            renderRemoteList();
-            setRemoteStatus('已删除「' + name + '」，剩余 ' + remoteList.length + ' 条（云端缓存约 1 分钟内刷新）');
-            toast('已删除远程配置');
           });
         });
       });
@@ -4809,10 +5289,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   };
 
   /* ---------------- 启动 ---------------- */
+  /* 自己上传过的配置从本地恢复；别人的属于临时数据，刷新后自动清空 */
+  remoteMine = loadMine();
+  remoteOthers = [];
+  remoteList = remoteMine.slice();
   renderRemoteList();
   fillRepoInputs();
   syncPatUi();
-  cfgLog('配置模块已加载；远程同步日志均以 ' + LOG_TAG + ' 开头，可在控制台过滤');
   setTimeout(autoFetchRemote, 1200);
 })();
 </script>
@@ -4881,7 +5364,12 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     hideFail(el);
     var d = document.createElement('div');
     d.className = 'rr-fail';
-    d.textContent = '主框加载失败（已自动重试 ' + RETRY_MAX + ' 次）· 点此再试';
+    /* 只留一颗红点：文字说明转成 title / aria-label，点一下重来 */
+    d.title = '主框加载失败（已自动重试 ' + RETRY_MAX + ' 次）· 点此再试';
+    try {
+      d.setAttribute('role', 'button');
+      d.setAttribute('aria-label', d.title);
+    } catch (e) {}
     d.addEventListener('click', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
