@@ -149,5 +149,24 @@
         }
       ]
     }
+  },
+  {
+    "name": "配置 20261208-3400",
+    "owner": "xhm234",
+    "no": "3400",
+    "expireAt": "",
+    "updatedAt": "2026-12-08T05:32:59.110Z",
+    "enc": true,
+    "payload": {
+      "app": "splitPlayerConfig",
+      "enc": true,
+      "alg": "AES-GCM",
+      "kdf": "PBKDF2-SHA256",
+      "iter": 150000,
+      "salt": "WLmlyls2lTdUq9tqACP0Qw==",
+      "iv": "ju4WayQzXn6gi6SC",
+      "data": "NYC7mLSv1a/rb43FVjN6NGhdH/rsyccDE9hA0/sAVbTCFHeoQJqAN5dKsQxRDl8DxKMs0neMva82KMBniOQ2z3kwR2LNzjbPl4ienVESD5ULA9NDEa9Q/XZCOnKg5nF6zIAFqB+Eqte3O5ojtEvxUxPgQq+TcXCJYqNEXgMtv0zR1YRy0XGpCcuCIxYGzook3/YZ7rqFR09ZMGYwJnOWNxbf5LWX6HtuCkG+8f2LKck7BW8owPylNAmSLBzFmEczkQ3JtF8rQcg/Zu90dpY4nfY+eTXhik7wZtGqc3nAHg24cSPg4fRnPQzV9SDmDTvSWWP3DD0bvGNqCrDPa0SrnzA3ImAyEacJuIKuuPjxBdjjZ5gXpHDueWMGu9k/6GZrVT0+vr8jQDDWWwlsFl9ql9Yv5pmjjdNAcYooNkTa8hChTMaJertd5LVBC/1oqpqBupVZJ7BMU0LnWZTz7NJN7U/Zu3mGt3sRQwGlUI4USn29qfsfR2oLBsKMTNAWMdv172sDV7ZPL+VTS6jc8yRMFn+IQnoMGMWWyxsZ0nSnDal+ARtGuwBlST8V4IdUrVd1uw1k/WMGnY/yxXzgCipbro6JEdWQ+pAot24q3GFACqJDbU6Hf/o/fQUzWT1xhP2wEdadVzE51sE8pr41BHdGl9YEIfdCClk/kj0TATGUoqBlwR6Ejd22CerAUN2bv3+IG4SJCJyrhGs4GyY=",
+      "createdAt": "2026-12-08T05:32:59.160Z"
+    }
   }
 ]
