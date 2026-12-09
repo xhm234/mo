@@ -145,6 +145,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #bAdd svg{width:18px;height:18px}
 .bottom-bar.idle{opacity:.18}
 .bottom-bar.idle:hover,.bottom-bar.idle:focus{opacity:1}
+/* 全屏时底部工具条跟控制条一起隐现：不点不出现，点了 4 秒后自己收 */
+body.fs-web .bottom-bar{opacity:0;pointer-events:none;transition:opacity .25s}
+body.fs-web.fs-ui .bottom-bar{opacity:1;pointer-events:auto}
 
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:flex-end;justify-content:center}
 .modal-mask.show{display:flex}
@@ -985,6 +988,7 @@ const state = {
   curPreset: null,
   filterCount: 0,
   globalMuted: true,
+  fsAudioSlot: null,
   modalTarget: null,
   moreTarget: null,
   drag: null,
@@ -1427,9 +1431,21 @@ $('#cpApply').onclick = applyCustomLayout;
 /* 主次模式激活时，网格槽位一律静音；主次自己的槽位走独立音量逻辑 */
 let mmAudioActive = false;
 function computeMute(s) {
+  /* 全屏独占声音：只留全屏那一路，其它一律静音；退出全屏这个标记一清就自动恢复原状 */
+  if (state.fsAudioSlot) return s !== state.fsAudioSlot || state.globalMuted || s.muted;
   if (mmAudioActive && !s.isMmSlot) return true;
   if (state.soloSlot) return s !== state.soloSlot;
   return state.globalMuted || s.muted;
+}
+/* 进入全屏时锁声音，切路时换锁，退出时解锁（不改各槽位自己的静音设定，所以能原样还原） */
+function fsAudioLock(slot) {
+  state.fsAudioSlot = slot || null;
+  syncAllAudio();
+}
+function fsAudioUnlock() {
+  if (!state.fsAudioSlot) return;
+  state.fsAudioSlot = null;
+  syncAllAudio();
 }
 function refreshGlobalMuteIcon() {
   const btn = $('#bMute');
@@ -1455,7 +1471,7 @@ function syncAudio(s) {
       /* 主次槽位：主窗按"要不要出声"直接设，其余一律静音。
          不再猜"现在能不能解锁"——那种判断会把该有的声音默默压成静音（有画面没声音），
          也让用户手动开声音时被拦回来 */
-      const wantAudible = !!s.__isMain && !s.muted && s.volume > 0;
+      const wantAudible = !state.fsAudioSlot && !!s.__isMain && !s.muted && s.volume > 0;
       s.media.muted = !wantAudible;
       s.media.volume = wantAudible ? Math.max(0, Math.min(1, s.volume)) : 0;
       if (wantAudible && !s.media.paused) s.media.__unlocked = true;
@@ -1765,6 +1781,8 @@ class Slot {
         e.preventDefault();
         clearTimeout(this._clickTimer);
         this._clickTimer = null;
+        /* 刚滑过一路（顺带触发的 click）不要弹控制条 */
+        if (Date.now() < (this._fsStepAt || 0) + 400) return;
         this._fsToggleCtrl();
         return;
       }
@@ -2320,6 +2338,7 @@ class Slot {
     this._bindFsWatch();
     this._syncFsUi();
     this._armFsIdle();
+    fsAudioLock(this);
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
@@ -2335,6 +2354,8 @@ class Slot {
     }
     this._syncFsUi();
     showCtrl(this);
+    document.body.classList.remove('fs-ui');
+    fsAudioUnlock();
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
@@ -2377,6 +2398,7 @@ class Slot {
     const j = (((i < 0 ? 0 : i) + dir) % n + n) % n;
     const next = list[j];
     if (!next || next === this) return;
+    this._fsStepAt = Date.now();
     const wasReal = this._fsReal;
     this.el.classList.remove('fs');
     this._fsReal = false;
@@ -2386,7 +2408,12 @@ class Slot {
     next.el.classList.add('fs', 'active');
     state.activeSlot = next;
     state.lastSlot = next;
-    next._armFsIdle();
+    /* 换路时不弹控制条：保持收起，等用户点一下再出来 */
+    clearTimeout(next._idleTimer);
+    next.el.classList.add('idle');
+    next._fsLastAct = 0;
+    document.body.classList.remove('fs-ui');
+    fsAudioLock(next);
     /* 真全屏挂在整个页面上，换路不用重新请求，直接把标记接过来即可 */
     if (wasReal) next._fsReal = true;
     next._bindFsGestures();
@@ -2409,6 +2436,7 @@ class Slot {
     this._fsLastAct = Date.now();
     clearTimeout(this._idleTimer);
     this.el.classList.remove('idle');
+    if (this.el.classList.contains('fs')) document.body.classList.add('fs-ui');
     this._idleTimer = setTimeout(() => { this.el.classList.add('idle'); }, ms || 4000);
   }
   /* 定时兜底：别的代码（播放事件、进度更新）反复 showCtrl 也压不住这里，
@@ -2416,16 +2444,28 @@ class Slot {
   _bindFsWatch() {
     if (this._fsWatch) return;
     const el = this.el;
-    const wake = () => {
+    let sx = 0, sy = 0, armed = false;
+    el.addEventListener('pointerdown', e => {
+      if (!el.classList.contains('fs')) { armed = false; return; }
+      sx = e.clientX; sy = e.clientY; armed = true;
+    }, true);
+    /* 只有「点一下」才唤出控制条；左右滑切路不弹，避免切换时闪一条工具出来 */
+    el.addEventListener('pointerup', e => {
+      if (!armed) return;
+      armed = false;
       if (!el.classList.contains('fs')) return;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) > 12) return;
       this._fsLastAct = Date.now();
       el.classList.remove('idle');
-    };
-    el.addEventListener('pointerdown', wake, { passive: true, capture: true });
-    el.addEventListener('touchstart', wake, { passive: true, capture: true });
+      document.body.classList.add('fs-ui');
+    }, true);
+    el.addEventListener('pointercancel', () => { armed = false; }, true);
     this._fsWatch = setInterval(() => {
       if (!el.classList.contains('fs')) return;
-      if (Date.now() - (this._fsLastAct || 0) > 4000 && !el.classList.contains('idle')) el.classList.add('idle');
+      if (Date.now() - (this._fsLastAct || 0) > 4000 && !el.classList.contains('idle')) {
+        el.classList.add('idle');
+        document.body.classList.remove('fs-ui');
+      }
     }, 350);
   }
   _fsToggleCtrl() {
@@ -2868,6 +2908,8 @@ function syncFsClass() {
   }
   const on = realFs || !!fsCurrentSlot();
   document.body.classList.toggle('fs-web', on);
+  /* 系统手势 / ESC 把全屏收掉时，声音独占也要一起解除，恢复进全屏前的状态 */
+  if (!on && state.fsAudioSlot) fsAudioUnlock();
   const b = $('#bFull');
   if (b) { b.title = on ? '退出全屏' : '全屏'; b.classList.toggle('on', on); }
   /* 全屏切换后容器尺寸变了，重排旋转尺寸和背景 */
