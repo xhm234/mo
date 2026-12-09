@@ -486,7 +486,7 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 
     <div class="mm-sheet-actions">
       <button id="mmBtnAdd">添加视频</button>
-      <button class="danger" id="mmBtnClose">关闭主次播放</button>
+      <button class="danger" id="mmBtnClose">退出主次播放</button>
     </div>
   </div>
 </div>
@@ -1440,6 +1440,9 @@ function computeMute(s) {
 }
 /* 进入全屏时锁声音，切路时换锁，退出时解锁（不改各槽位自己的静音设定，所以能原样还原） */
 function fsAudioLock(slot) {
+  /* 主次自己的槽位不吃全屏独占锁：那边本来就是"只有主窗出声"，
+     再锁一次反而会让 syncAudio 判成不可出声，把主窗也静掉 */
+  if (slot && slot.isMmSlot) { state.fsAudioSlot = null; syncAllAudio(); return; }
   state.fsAudioSlot = slot || null;
   syncAllAudio();
 }
@@ -2329,10 +2332,13 @@ class Slot {
 
   enterFullscreen() {
     if (this.el.classList.contains('fs')) { this.exitFullscreen(); return; }
-    state.slots.forEach(s => s.el.classList.remove('active'));
-    this.el.classList.add('active');
-    state.activeSlot = this;
-    state.lastSlot = this;
+    /* 主次槽位不进网格的选中状态，避免全屏一次把网格的"当前路"改掉 */
+    if (!this.isMmSlot) {
+      state.slots.forEach(s => s.el.classList.remove('active'));
+      this.el.classList.add('active');
+      state.activeSlot = this;
+      state.lastSlot = this;
+    }
     showCtrl(this);
     this.el.classList.add('fs');
     /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
@@ -2403,6 +2409,17 @@ class Slot {
 
   /* 全屏里换一路：只搬 .fs 标记，不重建播放器，切完仍在全屏；到头自动回绕 */
   _fsStep(dir, auto) {
+    /* 主次模式：候选不在 state.slots 里，交给主次自己切主窗，.fs 由 mountMain 跟着搬 */
+    if (this.isMmSlot && window.__mmCtl && window.__mmCtl.step) {
+      const ns = window.__mmCtl.step(dir);
+      if (!ns) {
+        if (auto) { this._fsPlay(); return; }
+        toast('只有一路视频，没有可切换的');
+        return;
+      }
+      this._fsStepAt = Date.now();
+      return;
+    }
     const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
     if (!list.length) return;
     if (list.length <= 1) {
@@ -2895,8 +2912,10 @@ function fsSupported() {
   const el = document.documentElement;
   return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.msRequestFullscreen);
 }
-/* 该全屏的那一路：当前激活的那路优先，其次最后播放的，最后任意有画面的 */
+/* 该全屏的那一路：主次模式给主窗，网格模式给当前激活的那路 */
 function fsTargetSlot() {
+  const mm = window.__mmCtl;
+  if (mm && mm.active && mm.active() && mm.main && mm.main()) return mm.main();
   const vis = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
   const act = vis.find(s => s.el.classList.contains('active'));
   if (act) return act;
@@ -2907,23 +2926,17 @@ function fsTargetSlot() {
 function fsCurrentSlot() {
   const el = document.querySelector('.slot.fs');
   if (!el) return null;
+  const mm = window.__mmCtl;
+  if (mm && mm.findByEl) { const s = mm.findByEl(el); if (s) return s; }
   return (state.slots || []).find(s => s.el === el) || null;
 }
 async function toggleWebFullscreen() {
   const cur = fsCurrentSlot();
   if (cur) { cur.exitFullscreen(); return; }
-  /* 主次模式自带沉浸全屏（含手势），能接管就交给它 */
-  const mmRoot = document.getElementById('mmRoot');
-  if (mmRoot && mmRoot.classList.contains('show') && window.__mmImmersive) {
-    const t0 = state.activeSlot || state.lastSlot || fsTargetSlot();
-    if (t0) {
-      const ok = window.__mmImmersive.enterSlot ? window.__mmImmersive.enterSlot(t0) : window.__mmImmersive.tryEnter(t0);
-      if (ok) return;
-    }
-  }
+  /* 主次和网格统一用同一套全屏（.slot.fs），不再走旧的沉浸层，避免两套全屏打架 */
   const t = fsTargetSlot();
   if (!t) { toast('先加载一个视频再全屏'); return; }
-  activateSlot(t);
+  if (!t.isMmSlot) activateSlot(t);
   t.enterFullscreen();
 }
 function syncFsClass() {
@@ -2933,6 +2946,12 @@ function syncFsClass() {
     (state.slots || []).forEach(s => {
       if (s._fsReal) { s._fsReal = false; s.el.classList.remove('fs'); }
     });
+    /* 主次槽位不在 state.slots 里，单独兜一次，别让系统手势退出后残留铺满 */
+    const mmFs = document.querySelector('#mmRoot .slot.fs');
+    if (mmFs && window.__mmCtl && window.__mmCtl.findByEl) {
+      const ms = window.__mmCtl.findByEl(mmFs);
+      if (ms && ms._fsReal) { ms._fsReal = false; mmFs.classList.remove('fs'); }
+    }
   }
   const on = realFs || !!fsCurrentSlot();
   document.body.classList.toggle('fs-web', on);
@@ -3409,12 +3428,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     active: 0, editMode: false, videos: [], scrollOn: false, scrollSpeed: 3,
     /* 主窗控制条：默认隐藏，轻点才出现；设置里打开「主窗控制条」才自动弹出 */
     ctrlAuto: false,
-    /* 主次整套模式的音量状态：换主窗 / 切候选时沿用，不会掉回静音 */
-    muted: true, volume: 1
+    /* 主次整套模式的音量状态：默认有声；换主窗 / 切候选都沿用这一份，不会莫名掉回静音 */
+    muted: false, volume: 1
   };
   let mainSlot = null;
   /* 最近挂过主窗的槽位（最新在前），用于保留少量媒体，切换更跟手 */
   const mmKeeplist = [];
+  let mmSuspended = false;
   let origAddClick = null, origCloseClick = null;
   const bModeBtn = document.getElementById('bMode');
 
@@ -3481,6 +3501,25 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       if (v.slot.media) v.slot.media.muted = true;
     });
     markMainAudio();
+    /* 全屏里换主窗：把 .fs 标记顺着搬到新主窗，别把全屏留在背面那一路 */
+    const fsPrev = document.querySelector('.slot.fs');
+    if (fsPrev && fsPrev !== slot.el) {
+      const prevSlot = mmState.videos.find(v => v.slot && v.slot.el === fsPrev);
+      if (prevSlot) {
+        fsPrev.classList.remove('fs');
+        prevSlot.slot._fsReal = false;
+        clearInterval(prevSlot.slot._fsWatch);
+        prevSlot.slot._fsWatch = null;
+        slot.el.classList.add('fs');
+        slot._bindFsGestures();
+        slot._bindFsWatch();
+        slot._syncFsUi();
+        slot.el.classList.add('idle');
+        slot._fsLastAct = Date.now();
+        document.body.classList.remove('fs-ui');
+        slot._fsPlay();
+      }
+    }
     /* 主窗挂上后重新计时：控制条几秒后自动隐藏，不点击也会收起 */
     armMainCtrlIdle();
     /* 槽位迁入主窗后等布局就绪，按旋转角度重算等比尺寸 */
@@ -4036,7 +4075,35 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   const mmTarget = { __mm: true, load: addItem };
 
   /* ---------- 进入 / 退出 ---------- */
+  function hookToolbar() {
+    const bAdd = document.getElementById('bAdd');
+    if (bAdd) { origAddClick = bAdd.onclick; bAdd.onclick = () => openModal(mmTarget); }
+    const bClose = document.getElementById('bClose');
+    if (bClose) {
+      origCloseClick = bClose.onclick;
+      bClose.onclick = () => { if (mmState.videos.length) removeVideo(mmState.active); };
+    }
+  }
+
+  function unhookToolbar() {
+    const bAdd = document.getElementById('bAdd');
+    if (bAdd && origAddClick) { bAdd.onclick = origAddClick; origAddClick = null; }
+    const bClose = document.getElementById('bClose');
+    if (bClose && origCloseClick) { bClose.onclick = origCloseClick; origCloseClick = null; }
+  }
+
   function enterMM() {
+    mmSuspended = false;
+    /* 从网格全屏里直接切主次：先把网格那一路的全屏收掉，别让它盖在主次上面 */
+    const fsAny = document.querySelector('.slot.fs');
+    if (fsAny) {
+      const gs = (state.slots || []).find(x => x.el === fsAny);
+      if (gs) gs.exitFullscreen();
+      else {
+        const ms = window.__mmCtl && window.__mmCtl.findByEl ? window.__mmCtl.findByEl(fsAny) : null;
+        if (ms) ms.exitFullscreen();
+      }
+    }
     /* 主次激活：网格侧一律静音，音频交给主次主窗 */
     mmAudioActive = true;
     setupCardObserver();
@@ -4061,17 +4128,63 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     setTimeout(refreshWakeLock, 800);
     if (bModeBtn) bModeBtn.classList.add('on');
 
-    const bAdd = document.getElementById('bAdd');
-    if (bAdd) { origAddClick = bAdd.onclick; bAdd.onclick = () => openModal(mmTarget); }
-    const bClose = document.getElementById('bClose');
-    if (bClose) {
-      origCloseClick = bClose.onclick;
-      bClose.onclick = () => { if (mmState.videos.length) removeVideo(mmState.active); };
+    hookToolbar();
+  }
+
+  /* 返回网格：只挂起，不销毁。候选列表、播放进度、媒体实例全部留着，
+     再点一次「主次」从原处接着播；真正销毁只走设置页的「退出主次播放」 */
+  function suspendMM() {
+    if (!root.classList.contains('show')) return;
+    if (ifsOn) exitImmersive(true);
+    const fsHost = document.querySelector('.slot.fs');
+    if (fsHost && fsHost.closest('#mmRoot')) {
+      const s = mmState.videos.find(v => v.slot && v.slot.el === fsHost);
+      if (s && s.slot) { try { s.slot.exitFullscreen(); } catch (e) {} }
     }
+    root.classList.remove('show');
+    mmSuspended = true;
+    stopAutoScroll();
+    setEditMode(false);
+    mmState.videos.forEach(v => { if (v.slot && v.slot.media) { try { v.slot.media.pause(); } catch (e) {} } });
+    mmAudioActive = false;
+    syncAllAudio();
+    resumeGridAfterMM();
+    refreshWakeLock();
+    /* 回到网格后，工具条上的添加/删除要还给网格，别继续往主次列表里加 */
+    unhookToolbar();
+    /* 圆点留着：模式还开着，只是暂时回到网格 */
+    if (bModeBtn) bModeBtn.classList.add('on');
+    toast('已返回网格，主次播放进度保留');
+  }
+
+  function resumeMM() {
+    if (!mmState.videos.length) return false;
+    mmSuspended = false;
+    mmAudioActive = true;
+    root.classList.add('show');
+    const target = mainSlot
+      || (mmState.videos[mmState.active] && mmState.videos[mmState.active].slot)
+      || mmState.videos[0].slot;
+    if (target) {
+      mountMain(target);
+      bindEnded();
+      ensureMainPlaying(target);
+      markMainAudio();
+    }
+    applyOrientation();
+    startAutoScroll();
+    syncAllAudio();
+    pauseGridForMM();
+    refreshWakeLock();
+    setTimeout(refreshWakeLock, 800);
+    hookToolbar();
+    if (bModeBtn) bModeBtn.classList.add('on');
+    return true;
   }
 
   function exitMM() {
     closeModal && closeModal();
+    mmSuspended = false;
     /* 先退出纯全屏，把主窗容器搬回舞台，再销毁槽位 */
     if (ifsOn) exitImmersive(true);
     root.classList.remove('show');
@@ -4104,10 +4217,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     refreshWakeLock();
 
     if (bModeBtn) bModeBtn.classList.remove('on');
-    const bAdd = document.getElementById('bAdd');
-    if (bAdd && origAddClick) { bAdd.onclick = origAddClick; origAddClick = null; }
-    const bClose = document.getElementById('bClose');
-    if (bClose && origCloseClick) { bClose.onclick = origCloseClick; origCloseClick = null; }
+    unhookToolbar();
     if (state.curPreset) applyPreset(state.curPreset);
   }
 
@@ -4181,11 +4291,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   /* 右上角关闭按钮已取消：点空白处或下方「关闭主次播放」退出 */
   mmMask.addEventListener('click', e => { if (e.target === mmMask) closeSetting(); });
   document.getElementById('mmBtnAdd').addEventListener('click', () => { closeSetting(); openModal(mmTarget); });
-  document.getElementById('mmBtnClose').addEventListener('click', () => { exitMM(); closeSetting(); toast('已关闭主次播放'); });
+  document.getElementById('mmBtnClose').addEventListener('click', () => { exitMM(); closeSetting(); toast('已退出主次播放'); });
 
   const bMode = document.getElementById('bMode');
   if (bMode) bMode.addEventListener('click', () => {
-    if (root.classList.contains('show')) exitMM(); else enterMM();
+    if (root.classList.contains('show')) suspendMM();
+    else if (mmSuspended && mmState.videos.length) resumeMM();
+    else enterMM();
   });
 
   /* 供外层唤醒锁判断：主次主窗在播即视为“有播放” */
@@ -4300,34 +4412,48 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     document.addEventListener('keydown', e => { if (ifsOn && e.key === 'Escape') exitImmersive(); });
   }
 
-  /* 给外层（网格槽位的「更多」菜单）一个入口：只有主次在显示、且点的就是主窗时才接管 */
+  /* 主次里的「全屏」入口统一收口到同一套 .slot.fs：
+     旧的沉浸层（把 #mmMainWrap 搬到独立全屏层）不再进入，避免两套全屏打架、手势和控制条各走各的。
+     exitImmersive 保留，只为兼容可能残留的旧状态 */
   window.__mmImmersive = {
-    isOn() { return ifsOn; },
+    isOn() { return !!document.querySelector('.slot.fs'); },
     tryEnter(slot) {
-      /* 已经在全屏里再点一次「全屏」= 退出；不改按钮、不加新控件 */
-      if (ifsOn) { exitImmersive(); return true; }
-      if (!root.classList.contains('show') || !mainSlot || slot !== mainSlot) return false;
-      enterImmersive();
+      const cur = (typeof fsCurrentSlot === 'function') ? fsCurrentSlot() : null;
+      if (cur) { cur.exitFullscreen(); return true; }
+      if (!root.classList.contains('show')) return false;
+      const i = slot ? mmState.videos.findIndex(v => v.slot === slot) : -1;
+      if (i >= 0 && i !== mmState.active) { try { switchMain(i, true); } catch (e) {} }
+      const t = mainSlot;
+      if (!t) return false;
+      t.enterFullscreen();
       return true;
     },
-    /* 底部「全屏」用：主次里点哪个候选就先把那个切到主窗，再进沉浸全屏（同样带手势） */
-    enterSlot(slot) {
-      if (ifsOn) { exitImmersive(); return true; }
-      if (!root.classList.contains('show') || !slot) return false;
-      const i = mmState.videos.findIndex(v => v.slot === slot);
-      if (i < 0) return false;
-      if (mainSlot === slot) { enterImmersive(); return true; }
-      if (i !== mmState.active) { try { switchMain(i, true); } catch (e) {} }
-      setTimeout(() => { if (mainSlot === slot) enterImmersive(); }, 80);
-      return true;
-    },
-    exit() { exitImmersive(); }
+    enterSlot(slot) { return this.tryEnter(slot); },
+    exit() {
+      const cur = (typeof fsCurrentSlot === 'function') ? fsCurrentSlot() : null;
+      if (cur) { cur.exitFullscreen(); return; }
+      if (ifsOn) exitImmersive();
+    }
   };
 
   /* 主次模式下，底部工具条的 播放/暂停/声音 要控制「主窗」那一路，而不是网格槽位 */
   window.__mmCtl = {
     active() { return root.classList.contains('show'); },
+    suspended() { return mmSuspended; },
     main() { return mainSlot; },
+    /* 全屏里左右滑：按主次候选表真回绕，返回切换后的主窗（切不动返回 null） */
+    step(dir) {
+      const n = mmState.videos.length;
+      if (n <= 1) return null;
+      const i = ((mmState.active + dir) % n + n) % n;
+      if (i === mmState.active) return null;
+      try { switchMain(i, true); } catch (e) { return null; }
+      return mainSlot;
+    },
+    findByEl(el) {
+      const v = mmState.videos.find(x => x.slot && x.slot.el === el);
+      return v ? v.slot : null;
+    },
     play() {
       const s = mainSlot;
       if (!s || !s.media) return false;
@@ -4350,9 +4476,12 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       const s = mainSlot;
       if (!s || !s.media) return false;
       const wasMuted = this.isMuted();
-      s.muted = !wasMuted;
-      s.volume = wasMuted ? 1 : 0;
-      syncAudio(s);
+      mmState.muted = !wasMuted;
+      mmState.volume = wasMuted ? 1 : 0;
+      s.muted = mmState.muted;
+      s.volume = mmState.volume;
+      applyMmAudio();
+      markMainAudio();
       try { refreshGlobalMuteIcon(); } catch (e) {}
       return true;
     }
