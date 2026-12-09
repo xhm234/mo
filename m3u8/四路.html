@@ -672,6 +672,16 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
         </div>
         <div class="cfg-note">导入会覆盖本地布局、主题与视频会话，执行前会再次确认。</div>
       </div>
+
+      <div class="cfg-group">
+        <div class="cfg-label">m3u8 中转代理（可选）</div>
+        <input class="cfg-input" id="cfgHlsProxy" placeholder="留空=直连；例：https://你的域名/hls?url=">
+        <div class="cfg-row">
+          <button class="cfg-btn" id="cfgHlsProxyClear">清除</button>
+          <button class="cfg-btn primary" id="cfgHlsProxySave">保存代理</button>
+        </div>
+        <div class="cfg-note">只有源站没开跨域、或分片路径需要改写时才用得上。填了之后 m3u8 一律走代理，代理不通会自动退回直连再试；iOS 原生播放同样生效。</div>
+      </div>
     </div>
 
     <div class="cfg-tab" id="cfgTabRemote" hidden>
@@ -796,6 +806,24 @@ const CONFIG = {
   HLS_RE: /m3u8(\?|#|$)/i,
   AUDIO_RE: /\.(mp3|aac|m4a|wav|ogg|flac)(\?|#|$)/i,
   DRAG_THRESHOLD: 8,
+};
+
+/* ==================== m3u8：直连 / 中转代理 ====================
+   方案1：hls.js 解析（iOS Safari 走原生 HLS）。
+   方案2：填了代理前缀就走中转接口（服务端改写分片路径并补 CORS）。
+   默认直连；直连彻底失败且配了代理时，自动换代理重试一次。 */
+const HLS_PROXY_KEY = 'splitPlayerHlsProxy_v1';
+function hlsProxyBase() {
+  try { return (localStorage.getItem(HLS_PROXY_KEY) || '').trim(); } catch (e) { return ''; }
+}
+function hlsProxyWrap(base, url) {
+  if (!base) return url;
+  /* 支持 "https://host/hls?url=" 这种以 url= 结尾的写法，也支持只给域名/前缀 */
+  if (/[?&]url=$/.test(base)) return base + encodeURIComponent(url);
+  return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'url=' + encodeURIComponent(url);
+}
+window.setHlsProxy = function (v) {
+  try { localStorage.setItem(HLS_PROXY_KEY, String(v || '').trim()); } catch (e) {}
 };
 
 /* ==================== 音频封面：ID3 内嵌封面解析 ====================
@@ -2080,19 +2108,106 @@ class Slot {
     }
   }
 
-  /* 挂载 hls.js 到指定媒体元素，失败返回 false */
-  _attachHls(media, url) {
+  /* 挂载 hls.js 到指定媒体元素，失败返回 false
+     配置了中转就走中转地址，否则先直连 */
+  _hlsSrc(url) {
+    const base = hlsProxyBase();
+    return base ? hlsProxyWrap(base, url) : url;
+  }
+  _destroyHls() {
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
+  }
+  _attachHls(media, url) {
+    this._destroyHls();
+    const Hls = window.Hls;
+    if (!Hls || !Hls.isSupported()) return false;
+    const src = this._hlsSrc(url);
+    this._hlsRetry = 0;
+    this._hlsUsedProxy = src !== url;
+    this._hlsFailedFor = '';
+    this._hlsWarned = '';
+    this._hlsTriedDirect = false;
+    this._hlsCurSrc = src;
     try {
-      const h = new window.Hls({ maxBufferLength: 30 });
-      this.hls = h;
-      h.loadSource(url);
-      h.attachMedia(media);
-      h.on(window.Hls.Events.ERROR, (e, data) => {
-        if (data && data.fatal) toast('流媒体加载失败：分片跨域或链接失效');
+      const h = new Hls({
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        backBufferLength: 30,
+        enableWorker: true,
+        manifestLoadingTimeOut: 12000,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingMaxRetry: 4,
+        fragLoadingMaxRetry: 6,
+        fragLoadingTimeOut: 20000,
       });
+      this.hls = h;
+      h.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (this.media !== media) return;
+        this._hlsWarned = '';
+        /* 清单解析完再起播：比一挂上就 play 稳，不会被当成"暂无数据" */
+        const p = media.play();
+        if (p && p.catch) p.catch(() => {});
+      });
+      h.on(Hls.Events.ERROR, (evt, data) => { this._onHlsError(data, media, url); });
+      h.attachMedia(media);
+      h.loadSource(src);
       return true;
     } catch (e) { toast('流媒体初始化失败'); return false; }
+  }
+
+  /* 把 hls.js 的错误码翻译成一句能照着排查的话 */
+  _hlsWhy(data) {
+    const d = String((data && data.details) || '');
+    if (/manifestLoadError|levelLoadError|manifestLoadTimeOut|levelLoadTimeOut/.test(d)) return '清单拉取失败（地址失效、需要登录，或源站没开跨域）';
+    if (/manifestParsingError|levelParsingError/.test(d)) return '清单格式不合法，不是标准 m3u8';
+    if (/fragLoadError|fragLoadTimeOut/.test(d)) return '分片拉取失败（跨域被拦或分片路径不对）';
+    if (/fragParsingError/.test(d)) return '分片解码失败（编码不是 H.264/AAC，或分片不完整）';
+    if (/keyLoadError/.test(d)) return '加密流的密钥拉取失败';
+    if (/bufferStalledError|bufferAppendError/.test(d)) return '缓冲卡住，解码器拒收该分片';
+    return '链接或分片不可用';
+  }
+  /* 错误分级：致命错误先自救（换代理 / 重载清单 / 恢复解码），救不回来才报死 */
+  _onHlsError(data, media, url) {
+    const Hls = window.Hls;
+    if (!data || !Hls || !data.fatal) return;
+    const type = data.type;
+    /* 第一次致命错误就先说一句，别让人对着黑框等：hls.js 首报往往就是最终结果 */
+    if (this._hlsWarned !== url) {
+      this._hlsWarned = url;
+      toast('流媒体异常：' + this._hlsWhy(data));
+    }
+    /* 已经在用代理但代理本身不通：退回直连再试一次（有些源站其实开了跨域） */
+    if (type === Hls.ErrorTypes.NETWORK_ERROR && this._hlsUsedProxy && !this._hlsTriedDirect) {
+      this._hlsTriedDirect = true;
+      this._hlsUsedProxy = false;
+      this._hlsRetry = 0;
+      this._hlsCurSrc = url;
+      try { this.hls.loadSource(url); this.hls.startLoad(); } catch (e) {}
+      toast('中转代理不可用，已退回直连');
+      return;
+    }
+    /* 网络抖动：重新 loadSource（只 startLoad 不会重新拉清单，等于没重试） */
+    if (type === Hls.ErrorTypes.NETWORK_ERROR && this._hlsRetry < 2) {
+      this._hlsRetry++;
+      const n = this._hlsRetry;
+      setTimeout(() => {
+        try { if (!this.hls) return; this.hls.loadSource(this._hlsCurSrc || url); this.hls.startLoad(); } catch (e) {}
+      }, 800 * n);
+      return;
+    }
+    /* 解码/缓冲异常：恢复一次 */
+    if (type === Hls.ErrorTypes.MEDIA_ERROR && this._hlsRetry < 3) {
+      this._hlsRetry++;
+      setTimeout(() => { try { if (this.hls) this.hls.recoverMediaError(); } catch (e) {} }, 300);
+      return;
+    }
+    if (this._hlsFailedFor === url) return;
+    this._hlsFailedFor = url;
+    this._destroyHls();
+    const extra = (type === Hls.ErrorTypes.NETWORK_ERROR && !hlsProxyBase())
+      ? '；源站若没开跨域，可在「配置管理 → m3u8 中转代理」填一个代理地址'
+      : '';
+    toast('流媒体加载失败：' + this._hlsWhy(data) + extra);
   }
   load(opts) {
     const o = opts || {};
@@ -2144,7 +2259,8 @@ class Slot {
         if (window.Hls && window.Hls.isSupported()) {
           if (!this._attachHls(media, url)) return;
         } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
-          media.src = url;
+          /* iOS Safari：原生解析 HLS；配了中转就走中转（原生同样会跟随改写后的分片地址） */
+          media.src = this._hlsSrc(url);
         } else if (typeof window.__ensureHls === 'function') {
           /* 流媒体组件未就绪：先挂上播放器，等组件到位再接管，避免直接失败 */
           const self = this;
@@ -2199,6 +2315,9 @@ class Slot {
     if (CONFIG.HLS_RE.test(url) && window.Hls && window.Hls.isSupported()) {
       try { m.removeAttribute('src'); } catch (e) {}
       if (!this._attachHls(m, url)) return false;
+    } else if (CONFIG.HLS_RE.test(url) && m.canPlayType('application/vnd.apple.mpegurl')) {
+      /* 原生 HLS 分支：配了中转就走中转，没有就直连 */
+      m.src = this._hlsSrc(url);
     } else {
       /* 直接换 src 就会隐式重新加载；不要先清空 src 再 load，否则会触发一次假的 error 提示 */
       m.src = url;
@@ -5014,8 +5133,25 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     byId('cfgTabLocal').hidden = name !== 'local';
     byId('cfgTabRemote').hidden = name !== 'remote';
   }
-  function openCfg() { fillRepoInputs(); syncPatUi(); mask.classList.add('show'); }
+  function openCfg() { fillRepoInputs(); syncPatUi(); fillHlsProxy(); mask.classList.add('show'); }
   function closeCfg() { mask.classList.remove('show'); }
+
+  /* ---- m3u8 中转代理（可选）：只影响 m3u8，不动 MP4/MP3 的加载方式 ---- */
+  function fillHlsProxy() {
+    var el = byId('cfgHlsProxy');
+    if (el) el.value = hlsProxyBase();
+  }
+  if (byId('cfgHlsProxySave')) byId('cfgHlsProxySave').onclick = function () {
+    var v = (byId('cfgHlsProxy').value || '').trim();
+    if (v && !/^https?:\/\//i.test(v)) { toast('代理前缀要以 http:// 或 https:// 开头'); return; }
+    window.setHlsProxy(v);
+    toast(v ? '已保存，m3u8 将走中转代理' : '已保存：m3u8 直连');
+  };
+  if (byId('cfgHlsProxyClear')) byId('cfgHlsProxyClear').onclick = function () {
+    byId('cfgHlsProxy').value = '';
+    window.setHlsProxy('');
+    toast('已清除代理，m3u8 恢复直连');
+  };
 
   Array.prototype.forEach.call(document.querySelectorAll('#cfgMask .cfg-tabs button'), function (b) {
     b.onclick = function () { switchTab(b.dataset.tab); };
