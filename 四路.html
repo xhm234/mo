@@ -439,6 +439,48 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   50%{opacity:1;transform:scale(1.12)}
 }
 @media (prefers-reduced-motion:reduce){ .rr-fail{animation:none} }
+
+/* ===== M3U8 分片编辑（底部工具条 → M3U8） ===== */
+#segMask{position:fixed;inset:0;background:rgba(4,4,6,.74);z-index:90;display:none;align-items:flex-end;justify-content:center}
+#segMask.show{display:flex}
+.seg-sheet{width:100%;max-width:560px;height:92vh;height:92dvh;display:flex;flex-direction:column;
+  background:var(--panel);border:1px solid var(--border);border-bottom:none;border-radius:20px 20px 0 0;
+  box-shadow:0 -8px 30px rgba(0,0,0,.5);overflow:hidden}
+.seg-head{display:flex;align-items:center;gap:8px;padding:14px 16px 8px;flex-shrink:0}
+.seg-head h2{flex:1;margin:0;font-size:16px;font-weight:400;letter-spacing:0;color:var(--text)}
+.seg-head button{border:none;background:var(--panel-2);color:var(--text-mid);font-size:12px;
+  padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.seg-src{padding:0 16px 6px;flex-shrink:0;font-size:11px;color:var(--text-dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.seg-video{flex-shrink:0;margin:0 16px 6px;border-radius:12px;overflow:hidden;background:#000}
+.seg-video video{display:block;width:100%;max-height:26vh;background:#000}
+.seg-status{padding:2px 16px 8px;flex-shrink:0;font-size:12px;line-height:1.45;color:var(--text-mid);min-height:18px}
+.seg-list{flex:1;min-height:0;overflow-y:auto;padding:0 16px 8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.seg-row{display:flex;align-items:center;gap:8px;padding:7px 8px;margin-bottom:5px;border-radius:9px;
+  background:rgba(255,255,255,.04);border:1px solid transparent;cursor:pointer}
+.seg-row.sel{background:rgba(90,160,255,.16);border-color:rgba(90,160,255,.45)}
+.seg-row.anchor{background:rgba(245,180,60,.16);border-color:rgba(245,180,60,.5)}
+.seg-row.cur{background:rgba(255,80,80,.14);border-color:rgba(255,80,80,.45)}
+.seg-row.pv{background:rgba(255,80,80,.2);border-color:rgba(255,80,80,.65)}
+.seg-tick{flex-shrink:0;width:19px;height:19px;border-radius:5px;border:2px solid #5b5b66;
+  box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+.seg-row.sel .seg-tick{background:rgba(90,160,255,.95);border-color:rgba(90,160,255,.95)}
+.seg-mini{flex-shrink:0;height:28px;min-width:30px;padding:0 8px;border:none;border-radius:7px;
+  font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;background:var(--panel-2);color:var(--text-mid)}
+.seg-mini.del{background:rgba(255,80,80,.16);color:#ff9b9b}
+.seg-mini.pv{background:rgba(90,160,255,.2);color:#a9cdff}
+.seg-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;line-height:1.3}
+.seg-meta b{font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg-meta i{font-style:normal;font-size:10px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg-actions{display:flex;gap:8px;padding:10px 16px 22px;flex-shrink:0;border-top:1px solid var(--border)}
+.seg-actions button{flex:1;padding:12px 0;border-radius:10px;border:none;background:var(--panel-2);
+  color:var(--text);font-size:13px;font-weight:400;cursor:pointer;white-space:nowrap}
+.seg-actions .primary{background:rgba(90,160,255,.22);color:#cfe4ff}
+.seg-actions .danger{background:rgba(255,80,80,.16);color:#ff9b9b}
+@media (min-width:720px){
+  #segMask{align-items:center;padding:24px}
+  .seg-sheet{height:84vh;border-radius:18px;border-bottom:1px solid var(--border)}
+}
 </style>
 </head>
 <body>
@@ -491,6 +533,21 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   </div>
 </div>
 
+<div id="segMask">
+  <div class="seg-sheet">
+    <div class="seg-head">
+      <h2>M3U8 分片编辑</h2>
+      <button id="segSnd">声音</button>
+      <button id="segClose">关闭</button>
+    </div>
+    <div class="seg-src" id="segSrc"></div>
+    <div class="seg-video"><video id="segVideo" playsinline webkit-playsinline muted></video></div>
+    <div class="seg-status" id="segStatus"></div>
+    <div class="seg-list" id="segList"></div>
+    <div class="seg-actions" id="segActions"></div>
+  </div>
+</div>
+
 <div class="bottom-bar" id="bottomBar">
   <button class="icon-btn" id="bPlay" title="全部播放">
     <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
@@ -524,6 +581,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   </button>
   <button class="icon-btn" id="bClip" title="从剪贴板粘贴推送">
     <svg viewBox="0 0 24 24"><path d="M19 2h-4.18C13.4.84 12.3 0 11 0S8.6.84 8.18 2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H4V4h2v2h12V4h2v16zM13 12h-2v3H8v2h3v3h2v-3h3v-2h-3z"/></svg>
+  </button>
+  <button class="icon-btn" id="bSeg" title="M3U8 分片编辑">
+    <svg viewBox="0 0 24 24"><path d="M3 6h2v2H3V6zm4 0h14v2H7V6zM3 11h2v2H3v-2zm4 0h14v2H7v-2zM3 16h2v2H3v-2zm4 0h14v2H7v-2z"/></svg>
   </button>
   <button class="icon-btn" id="bTheme" title="主题">
     <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
@@ -2230,6 +2290,8 @@ class Slot {
     if (!file && !url && !hlsUrl) return;
 
     this._teardownMedia();
+    /* 换了新源就不再承认上一份修剪结果，避免编辑器接着改已经被替换掉的清单 */
+    this._segEdit = null;
 
     if (restore) {
       this.speedIdx = clampSpeedIdx(restore.speedIdx);
@@ -6469,6 +6531,555 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') schedule();
   });
+})();
+</script>
+
+<script>
+/* ==================== M3U8 分片编辑（底部工具条 → M3U8） ====================
+   从油猴脚本「M3U8 检测 / 播放 / 编辑」里只搬了分片编辑器这一块：
+   把当前这一路的 m3u8 清单拉下来解析成分片列表，可逐片跳转、单片预览、单删、区间多选删，
+   改完可以「用修剪结果播放」直接换源，也可以复制 / 导出成新的 .m3u8 文件。
+   不做链接探测，也不做剪贴板推送（推送走现有的剪贴板按钮）。 */
+(function () {
+  const mask = document.getElementById('segMask');
+  if (!mask) return;
+  const video = document.getElementById('segVideo');
+  const listEl = document.getElementById('segList');
+  const statusEl = document.getElementById('segStatus');
+  const srcEl = document.getElementById('segSrc');
+  const actionsEl = document.getElementById('segActions');
+  const closeBtn = document.getElementById('segClose');
+  const sndBtn = document.getElementById('segSnd');
+  const segBtn = document.getElementById('bSeg');
+
+  let edit = null;          /* { header, items, footer } */
+  let targetSlot = null;
+  let baseUrl = '';
+  let multi = false;
+  const selected = new Set();
+  let rangeStart = -1;
+  let previewIdx = -1;
+  let activeIdx = -1;
+  let segHls = null;
+  let segBlob = null;
+  let segOpen = false;
+
+  /* ---------- 小工具 ---------- */
+  function abs(u, b) { try { return new URL(u, b || location.href).href; } catch (e) { return u; } }
+  function absTag(line, b) {
+    if (!b) return line;
+    return line.replace(/URI="([^"]+)"/g, function (m, u) { return 'URI="' + abs(u, b) + '"'; });
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function clock(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    const p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return h > 0 ? h + ':' + p(m) + ':' + p(s) : p(m) + ':' + p(s);
+  }
+  function tail(u, n) {
+    n = n || 52;
+    if (!u) return '';
+    return u.length <= n ? u : '…' + u.slice(-(n - 1));
+  }
+  function status(msg, kind) {
+    statusEl.textContent = msg || '';
+    statusEl.style.color = kind === 'err' ? '#ff8f8f' : (kind === 'ok' ? 'var(--accent)' : 'var(--text-mid)');
+  }
+
+  /* ---------- 清单解析 / 重建 ---------- */
+  function parseList(text, b) {
+    const lines = String(text).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+    let start = lines.findIndex(function (l) { return l.startsWith('#EXTINF') || !l.startsWith('#'); });
+    if (start === -1) start = lines.length;
+    const header = lines.slice(0, start).map(function (l) { return absTag(l, b); });
+    const items = [];
+    const footer = [];
+    let pending = [];
+    for (let i = start; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.startsWith('#EXT-X-ENDLIST')) { footer.push(line); continue; }
+      if (line.startsWith('#')) { pending.push(absTag(line, b)); continue; }
+      const extinf = pending.find(function (l) { return l.startsWith('#EXTINF'); });
+      let duration = '';
+      if (extinf) {
+        const m = extinf.match(/#EXTINF:\s*([\d.]+)/);
+        if (m) duration = m[1];
+      }
+      items.push({ tags: pending.slice(), url: abs(line, b), rawUrl: line, duration: duration });
+      pending = [];
+    }
+    if (pending.length) footer.push.apply(footer, pending);
+    return { header: header, items: items, footer: footer };
+  }
+
+  function buildList(e) {
+    const out = e.header.slice();
+    e.items.forEach(function (it) {
+      it.tags.forEach(function (t) { out.push(t); });
+      out.push(it.url);
+    });
+    e.footer.forEach(function (t) { out.push(t); });
+    if (!out.some(function (l) { return l.startsWith('#EXT-X-ENDLIST'); })) out.push('#EXT-X-ENDLIST');
+    return out.join('\n');
+  }
+
+  function timeline(items) {
+    let t = 0;
+    return items.map(function (it) {
+      const d = parseFloat(it.duration) || 10;
+      const seg = { start: t, end: t + d };
+      t += d;
+      return seg;
+    });
+  }
+
+  /* 拉清单：配了中转代理就先走代理（跨域站点只能靠它），代理不通再退回直连 */
+  async function getText(url) {
+    const base = typeof hlsProxyBase === 'function' ? hlsProxyBase() : '';
+    const tries = [];
+    if (base) tries.push(hlsProxyWrap(base, url));
+    if (tries[0] !== url) tries.push(url);
+    let lastErr = null;
+    for (let i = 0; i < tries.length; i++) {
+      try {
+        const r = await fetch(tries[i], { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = await r.text();
+        if (!/^\s*#EXTM3U/i.test(t)) throw new Error('返回的不是 m3u8 清单');
+        return t;
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('加载失败');
+  }
+
+  /* ---------- 预览播放（复用 hls.js，不走页面里那四路） ---------- */
+  function destroySegHls() {
+    if (segHls) { try { segHls.destroy(); } catch (e) {} segHls = null; }
+    if (segBlob) { try { URL.revokeObjectURL(segBlob); } catch (e) {} segBlob = null; }
+  }
+
+  function loadPlaylist(text, loop) {
+    return new Promise(function (resolve) {
+      destroySegHls();
+      try { video.pause(); } catch (e) {}
+      try { video.removeAttribute('src'); video.load(); } catch (e) {}
+      video.loop = !!loop;
+      segBlob = URL.createObjectURL(new Blob([text], { type: 'application/vnd.apple.mpegurl' }));
+      if (window.Hls && window.Hls.isSupported()) {
+        segHls = new window.Hls({ maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 10 });
+        segHls.on(window.Hls.Events.MANIFEST_PARSED, function () {
+          const p = video.play();
+          if (p && p.catch) p.catch(function () {});
+          resolve(true);
+        });
+        segHls.on(window.Hls.Events.ERROR, function (evt, data) {
+          if (data && data.fatal) status('预览失败：' + (data.details || '未知错误') + '（加密或跨域分片可能放不了，导出后在别处播）', 'err');
+        });
+        segHls.loadSource(segBlob);
+        segHls.attachMedia(video);
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = segBlob;
+        const p = video.play();
+        if (p && p.catch) p.catch(function () {});
+        resolve(true);
+      } else {
+        status('这个浏览器放不了 HLS 预览，只能编辑后导出', 'err');
+        resolve(false);
+      }
+    });
+  }
+
+  function refreshPreview(seekTo) {
+    if (!edit) return;
+    previewIdx = -1;
+    loadPlaylist(buildList(edit), false).then(function () {
+      if (typeof seekTo === 'number' && seekTo > 0) {
+        const go = function () { try { video.currentTime = seekTo + 0.05; } catch (e) {} };
+        if (video.readyState >= 1) go();
+        else video.addEventListener('loadedmetadata', go, { once: true });
+      }
+    });
+  }
+
+  /* ---------- 列表渲染 ---------- */
+  function render() {
+    if (!edit) return;
+    const tl = timeline(edit.items);
+    const frag = document.createDocumentFragment();
+    edit.items.forEach(function (it, i) {
+      const row = document.createElement('div');
+      row.className = 'seg-row';
+      row.dataset.i = String(i);
+      if (multi) {
+        if (rangeStart === i) row.classList.add('anchor');
+        else if (selected.has(i)) row.classList.add('sel');
+      } else if (previewIdx === i) row.classList.add('pv');
+      else if (activeIdx === i) row.classList.add('cur');
+
+      const seg = tl[i] || { start: 0, end: 0 };
+      const meta = '#' + (i + 1) + (it.duration ? ' · ' + it.duration + 's' : '') +
+        '  ' + clock(seg.start) + '-' + clock(seg.end);
+      row.innerHTML =
+        (multi
+          ? '<span class="seg-tick">' + (selected.has(i) ? '✓' : '') + '</span>'
+          : '<button class="seg-mini del" data-act="del" data-i="' + i + '">删</button>' +
+            '<button class="seg-mini pv" data-act="pv" data-i="' + i + '">预览</button>') +
+        '<span class="seg-meta"><b>' + esc(meta) + '</b><i>' + esc(tail(it.rawUrl)) + '</i></span>';
+      frag.appendChild(row);
+    });
+    listEl.innerHTML = '';
+    listEl.appendChild(frag);
+    renderActions();
+  }
+
+  function markActive(idx) {
+    listEl.querySelectorAll('.seg-row').forEach(function (r) {
+      r.classList.toggle('cur', !multi && parseInt(r.dataset.i, 10) === idx);
+      if (!multi && parseInt(r.dataset.i, 10) === idx) r.classList.remove('pv');
+    });
+    if (idx >= 0 && !multi) {
+      const row = listEl.querySelector('.seg-row[data-i="' + idx + '"]');
+      if (row) {
+        const lr = listEl.getBoundingClientRect(), rr = row.getBoundingClientRect();
+        if (rr.top < lr.top || rr.bottom > lr.bottom) {
+          try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        }
+      }
+    }
+  }
+
+  function renderActions() {
+    if (!edit) { actionsEl.innerHTML = ''; return; }
+    if (multi) {
+      const total = edit.items.length;
+      const all = total > 0 && selected.size === total;
+      actionsEl.innerHTML =
+        '<button data-act="all">' + (all ? '清空' : '全选') + '</button>' +
+        '<button data-act="delsel" class="danger">删除选中' + (selected.size ? ' (' + selected.size + ')' : '') + '</button>';
+    } else {
+      actionsEl.innerHTML =
+        '<button data-act="multi">多选</button>' +
+        '<button data-act="save">复制 + 导出</button>' +
+        '<button data-act="apply" class="primary">用修剪结果播放</button>';
+    }
+  }
+
+  /* ---------- 交互 ---------- */
+  function tapSelect(i) {
+    if (!edit) return;
+    if (rangeStart === -1) {
+      if (selected.has(i)) selected.delete(i);
+      else { selected.add(i); rangeStart = i; }
+    } else if (i === rangeStart) {
+      selected.delete(i); rangeStart = -1;
+    } else {
+      const a = Math.min(rangeStart, i), b = Math.max(rangeStart, i);
+      for (let k = a; k <= b; k++) selected.add(k);
+      rangeStart = -1;
+    }
+    render();
+  }
+
+  function seekSeg(i) {
+    if (!edit || !edit.items[i]) return;
+    const tl = timeline(edit.items);
+    const t = tl[i] ? tl[i].start : 0;
+    const go = function () { try { video.currentTime = t + 0.05; } catch (e) {} };
+    if (video.readyState >= 1) go();
+    else video.addEventListener('loadedmetadata', go, { once: true });
+    if (video.paused) { const p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    activeIdx = i;
+    markActive(i);
+  }
+
+  function previewSeg(i) {
+    if (!edit || !edit.items[i]) return;
+    const tl = timeline(edit.items);
+    if (previewIdx === i) {                     /* 再点一次退出单片预览 */
+      previewIdx = -1;
+      loadPlaylist(buildList(edit), false).then(function () {
+        const go = function () { try { video.currentTime = tl[i].start + 0.05; } catch (e) {} };
+        if (video.readyState >= 1) go();
+        else video.addEventListener('loadedmetadata', go, { once: true });
+      });
+      render();
+      status('已回到整条预览', 'dim');
+      return;
+    }
+    previewIdx = i;
+    loadPlaylist(buildList({ header: edit.header.slice(), items: [edit.items[i]], footer: edit.footer.slice() }), true);
+    render();
+    status('单分片预览 #' + (i + 1) + '（' + clock(tl[i].start) + '-' + clock(tl[i].end) + '，循环）', 'ok');
+  }
+
+  function delOne(i) {
+    if (!edit || !edit.items[i]) return;
+    const t = (timeline(edit.items)[i] || {}).start || 0;
+    edit.items.splice(i, 1);
+    previewIdx = -1; activeIdx = -1;
+    selected.clear(); rangeStart = -1;
+    if (!edit.items.length) {
+      render();
+      destroySegHls();
+      status('分片已全部删除，没有可播内容了', 'err');
+      return;
+    }
+    render();
+    refreshPreview(t);
+    status('已删 1 个，剩 ' + edit.items.length + ' 个分片（「用修剪结果播放」立即生效，或「复制 + 导出」存文件）', 'ok');
+  }
+
+  function delSelected() {
+    if (!edit || !selected.size) { exitMulti(); return; }
+    const arr = Array.from(selected).sort(function (a, b) { return b - a; });
+    const t = (timeline(edit.items)[arr[arr.length - 1]] || {}).start || 0;
+    arr.forEach(function (i) { edit.items.splice(i, 1); });
+    selected.clear(); rangeStart = -1; multi = false;
+    previewIdx = -1; activeIdx = -1;
+    render();
+    if (!edit.items.length) { destroySegHls(); status('分片已全部删除，没有可播内容了', 'err'); return; }
+    refreshPreview(t);
+    status('已删除 ' + arr.length + ' 个，剩 ' + edit.items.length + ' 个分片', 'ok');
+  }
+
+  function enterMulti() {
+    multi = true; selected.clear(); rangeStart = -1; previewIdx = -1; activeIdx = -1;
+    render();
+    status('多选模式 · 点第一个再点最后一个可选中一整段', 'dim');
+  }
+
+  function exitMulti() {
+    multi = false; selected.clear(); rangeStart = -1;
+    render();
+    status('已退出多选', 'dim');
+  }
+
+  function toggleAll() {
+    if (!edit) return;
+    const total = edit.items.length;
+    const all = total > 0 && selected.size === total;
+    selected.clear();
+    if (!all) for (let i = 0; i < total; i++) selected.add(i);
+    rangeStart = -1;
+    render();
+  }
+
+  function listName() {
+    try {
+      const u = new URL(baseUrl);
+      const last = decodeURIComponent((u.pathname.split('/').pop() || 'index'));
+      return last.replace(/\.m3u8?$/i, '') + '-trim.m3u8';
+    } catch (e) { return 'edited.m3u8'; }
+  }
+
+  async function saveText() {
+    if (!edit) return;
+    if (!edit.items.length) { status('没有分片了，先关掉重开一次清单再弄', 'err'); return; }
+    const text = buildList(edit);
+    const n = edit.items.length;
+    const name = listName();
+
+    /* 先落文件：剪贴板可能弹授权、被拒或一直挂着，不能让它挡住导出 */
+    let downloaded = false;
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/vnd.apple.mpegurl' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 5000);
+      downloaded = true;
+    } catch (e) { downloaded = false; }
+
+    /* 再试着复制：最多等 1.2 秒，拿不到就退回 execCommand，不阻塞 */
+    let copied = false;
+    try {
+      copied = await Promise.race([
+        navigator.clipboard.writeText(text).then(function () { return true; }),
+        new Promise(function (r) { setTimeout(function () { r(false); }, 1200); })
+      ]);
+    } catch (e) { copied = false; }
+    if (!copied) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { copied = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    const parts = [];
+    if (downloaded) parts.push('已导出 ' + name + '（' + n + ' 个分片）');
+    else parts.push('导出失败，可改用复制');
+    parts.push(copied ? '清单已复制到剪贴板' : '剪贴板没写进去，需要的话手动复制');
+    status(parts.join('，'), downloaded ? 'ok' : 'err');
+    toast(downloaded ? '已导出 m3u8' : '导出失败');
+  }
+
+  function applyToSlot() {
+    if (!edit || !targetSlot) return;
+    if (!edit.items.length) { status('没有分片了，先关掉重开一次清单再弄', 'err'); return; }
+    const text = buildList(edit);
+    const n = edit.items.length;
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/vnd.apple.mpegurl' }));
+    const slot = targetSlot;
+    closeEditor();
+    slot.load({ hlsUrl: url, localBlobs: [url], title: '修剪后的清单' });
+    /* 记下修剪后的清单，之后再点一次编辑器还能接着改（换源后 srcUrl 就空了） */
+    slot._segEdit = { baseUrl: baseUrl, text: text };
+    toast('已换成修剪后的清单（' + n + ' 个分片）');
+  }
+
+  /* ---------- 打开 / 关闭 ---------- */
+  function pickSlot() {
+    const cands = [state.mainSlot, state.activeSlot, state.lastSlot];
+    for (let i = 0; i < cands.length; i++) {
+      const s = cands[i];
+      if (s && ((s.srcUrl && CONFIG.HLS_RE.test(s.srcUrl)) || s._segEdit)) return s;
+    }
+    return state.slots.find(function (s) { return (s.srcUrl && CONFIG.HLS_RE.test(s.srcUrl)) || s._segEdit; }) || null;
+  }
+
+  /* 主清单（多码率）没法直接编辑分片：自动挑第一路清晰度的媒体清单进去 */
+  function firstVariant(text, b) {
+    const lines = String(text).split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l; });
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('#EXT-X-STREAM-INF')) continue;
+      for (let k = i + 1; k < lines.length; k++) {
+        if (lines[k].startsWith('#')) continue;
+        return abs(lines[k], b);
+      }
+    }
+    return '';
+  }
+
+  function applyParsed(text, url) {
+    const parsed = parseList(text, url);
+    if (!parsed.items.length) { status('清单里没解析到分片', 'err'); return; }
+    baseUrl = url;
+    srcEl.textContent = url;
+    srcEl.title = url;
+    edit = parsed;
+    status('已载入 ' + edit.items.length + ' 个分片 · 点行跳转，点「预览」只循环这一片', 'ok');
+    render();
+    refreshPreview(0);
+  }
+
+  function openEditor() {
+    const slot = pickSlot();
+    if (!slot) {
+      const localOnly = state.slots.some(function (s) { return s.media && !s.srcUrl && s._localBlobs && s._localBlobs.length; });
+      toast(localOnly ? '本地清单的分片地址是浏览器内部地址，编辑导出没有意义；换个网络 m3u8 再试' : '没有可编辑的 m3u8，先加载一路 m3u8');
+      return;
+    }
+    targetSlot = slot;
+    baseUrl = slot.srcUrl || (slot._segEdit && slot._segEdit.baseUrl) || '';
+    edit = null;
+    multi = false; selected.clear(); rangeStart = -1; previewIdx = -1; activeIdx = -1;
+    listEl.innerHTML = ''; actionsEl.innerHTML = '';
+    srcEl.textContent = baseUrl;
+    srcEl.title = baseUrl;
+    show(true);
+    /* 这一路已经是"修剪结果"在播：直接接着改上一次的清单，不再回原始地址重来 */
+    if (!slot.srcUrl && slot._segEdit) {
+      status('接着上一次的修剪结果…', 'dim');
+      applyParsed(slot._segEdit.text, slot._segEdit.baseUrl);
+      return;
+    }
+    status('正在拉取清单…', 'dim');
+    getText(baseUrl).then(function (text) {
+      if (!segOpen) return;
+      if (!/#EXT-X-STREAM-INF/i.test(text)) { applyParsed(text, baseUrl); return; }
+      const v = firstVariant(text, baseUrl);
+      if (!v) { status('这是主清单（多码率）但没解析到子清单地址', 'err'); return; }
+      status('主清单，自动切第一路清晰度…', 'dim');
+      return getText(v).then(function (t2) {
+        if (!segOpen) return;
+        if (/#EXT-X-STREAM-INF/i.test(t2)) { status('子清单还是主清单，层级太深，请直接填媒体清单地址', 'err'); return; }
+        applyParsed(t2, v);
+      });
+    }).catch(function (e) {
+      if (!segOpen) return;
+      status('清单拉取失败：' + (e && e.message ? e.message : e) + '（跨域站点请先去配置管理填 m3u8 中转代理）', 'err');
+    });
+  }
+
+  function show(on) {
+    segOpen = !!on;
+    mask.classList.toggle('show', segOpen);
+  }
+
+  function closeEditor() {
+    show(false);
+    destroySegHls();
+    try { video.pause(); } catch (e) {}
+    try { video.removeAttribute('src'); video.load(); } catch (e) {}
+    edit = null; targetSlot = null; multi = false;
+    selected.clear(); rangeStart = -1; previewIdx = -1; activeIdx = -1;
+    listEl.innerHTML = ''; actionsEl.innerHTML = ''; statusEl.textContent = '';
+  }
+
+  /* ---------- 事件 ---------- */
+  listEl.onclick = function (e) {
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const i = parseInt(btn.dataset.i, 10);
+      if (btn.dataset.act === 'del') { delOne(i); return; }
+      if (btn.dataset.act === 'pv') { previewSeg(i); return; }
+      return;
+    }
+    const row = e.target.closest('.seg-row');
+    if (!row) return;
+    const i = parseInt(row.dataset.i, 10);
+    if (multi) tapSelect(i);
+    else seekSeg(i);
+  };
+
+  actionsEl.onclick = function (e) {
+    const b = e.target.closest('button[data-act]');
+    if (!b) return;
+    const a = b.dataset.act;
+    if (a === 'all') toggleAll();
+    else if (a === 'delsel') delSelected();
+    else if (a === 'multi') enterMulti();
+    else if (a === 'save') saveText();
+    else if (a === 'apply') applyToSlot();
+  };
+
+  video.addEventListener('timeupdate', function () {
+    if (!edit || previewIdx !== -1) return;
+    const tl = timeline(edit.items);
+    const t = video.currentTime;
+    let idx = -1;
+    for (let i = 0; i < tl.length; i++) {
+      if (t >= tl[i].start && t < tl[i].end) { idx = i; break; }
+    }
+    if (idx === -1 && tl.length && t >= tl[tl.length - 1].end - 0.05) idx = tl.length - 1;
+    if (idx === activeIdx) return;
+    activeIdx = idx;
+    markActive(idx);
+  });
+
+  sndBtn.onclick = function () {
+    video.muted = !video.muted;
+    sndBtn.textContent = video.muted ? '声音' : '静音';
+  };
+  closeBtn.onclick = closeEditor;
+  mask.addEventListener('click', function (e) { if (e.target === mask) closeEditor(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && segOpen) closeEditor();
+  });
+  if (segBtn) segBtn.onclick = function () { if (segOpen) closeEditor(); else openEditor(); };
+
+  window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
 </body>
