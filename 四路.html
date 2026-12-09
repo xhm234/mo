@@ -31,7 +31,7 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
 .stage{display:grid;height:100%;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
-.slot.fs{position:fixed;inset:0;z-index:70;width:100%;height:100%;border:none;background:#000}
+.slot.fs{position:fixed;inset:0;z-index:70;width:100%;height:100%;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
 .slot.drag-over{outline:3px dashed var(--accent);outline-offset:-3px;z-index:19}
 
@@ -55,10 +55,11 @@ body.fs-web .stage{padding:0;gap:0}
 .screen .bg-fill{
   position:absolute;inset:-12%;width:124%;height:124%;z-index:0;
   display:block;pointer-events:none;opacity:0;transition:opacity .35s;
-  filter:blur(46px) saturate(1.35) brightness(.55);
+  filter:blur(var(--bg-blur,46px)) saturate(1.35) brightness(.55);
   transform:scale(1.06);
 }
 .screen .bg-fill.on{opacity:.96}
+body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
@@ -122,6 +123,25 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar .icon-btn{color:var(--text);flex:none;width:38px;height:38px}
 .bottom-bar .icon-btn svg{width:22px;height:22px}
 .bottom-bar .icon-btn.off{color:#666}
+
+/* 背景模糊调节面板：从底部工具条弹出，滑杆实时生效 */
+.blur-pop{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(env(safe-area-inset-bottom, 0px) + 66px);
+  z-index:95;width:240px;padding:12px 14px;border-radius:14px;
+  background:var(--panel);border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 10px 30px rgba(0,0,0,.55);display:none;
+}
+.blur-pop.show{display:block}
+.blur-pop .bhp{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text-mid);margin-bottom:8px}
+.blur-pop .bhp b{color:var(--text);font-size:13px;font-weight:600}
+.blur-pop input[type=range]{width:100%;accent-color:var(--accent);height:22px;margin:0}
+.blur-pop .bht{display:flex;gap:8px;margin-top:8px}
+.blur-pop .bht button{
+  flex:1;height:30px;border:none;border-radius:9px;background:rgba(255,255,255,.08);
+  color:var(--text);font-size:12px;cursor:pointer;
+}
+.blur-pop .bht button:active{background:rgba(255,255,255,.16)}
 #bAdd svg{width:18px;height:18px}
 .bottom-bar.idle{opacity:.18}
 .bottom-bar.idle:hover,.bottom-bar.idle:focus{opacity:1}
@@ -504,6 +524,18 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 <button class="icon-btn" id="bConfig" title="配置管理">
     <svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
   </button>
+  <button class="icon-btn" id="bBlur" title="背景模糊">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 0 1 0 15.6V4.2z" opacity=".95"/><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>
+  </button>
+</div>
+
+<div class="blur-pop" id="blurPop">
+  <div class="bhp"><span>背景模糊</span><b id="blurVal">46</b></div>
+  <input type="range" id="blurRange" min="0" max="80" step="2" value="46">
+  <div class="bht">
+    <button id="blurReset">恢复默认</button>
+    <button id="blurDone">完成</button>
+  </div>
 </div>
 
 <div class="modal-mask" id="modalMask">
@@ -1071,6 +1103,45 @@ function bindThemeControls() {
   $('#themeClose').onclick = () => $('#themeMask').classList.remove('show');
   $('#themeMask').onclick = e => { if (e.target === $('#themeMask')) $('#themeMask').classList.remove('show'); };
   $('#bTheme').onclick = () => { applyThemeUI(); $('#themeMask').classList.add('show'); };
+
+  /* ===== 背景模糊：底部工具条的滑杆实时调，档位记在本地 ===== */
+  const BLUR_KEY = 'splitPlayerBgBlur_v1';
+  const BLUR_DEF = 46;
+  function applyBlur(v) {
+    v = Math.max(0, Math.min(80, Math.round(Number(v) || 0)));
+    document.documentElement.style.setProperty('--bg-blur', v + 'px');
+    document.body.classList.toggle('bg-blur-off', v <= 0);
+    const lab = $('#blurVal');
+    if (lab) lab.textContent = String(v);
+    const r = $('#blurRange');
+    if (r && Number(r.value) !== v) r.value = String(v);
+    try { localStorage.setItem(BLUR_KEY, String(v)); } catch (e) {}
+    /* 档位一变，已有画面立刻按新模糊重算，不用等下一次取帧 */
+    try { (state.slots || []).forEach(s => { if (s._syncBg) s._syncBg(); }); } catch (e) {}
+  }
+  let blurV = BLUR_DEF;
+  try {
+    const sv = localStorage.getItem(BLUR_KEY);
+    if (sv !== null && sv !== '' && isFinite(Number(sv))) blurV = Number(sv);
+  } catch (e) {}
+  applyBlur(blurV);
+  $('#bBlur').onclick = e => {
+    e.stopPropagation();
+    const pop = $('#blurPop');
+    const on = !pop.classList.contains('show');
+    pop.classList.toggle('show', on);
+    $('#bBlur').classList.toggle('on', on);
+  };
+  $('#blurRange').oninput = e => applyBlur(e.target.value);
+  $('#blurReset').onclick = () => applyBlur(BLUR_DEF);
+  $('#blurDone').onclick = () => { $('#blurPop').classList.remove('show'); $('#bBlur').classList.remove('on'); };
+  document.addEventListener('pointerdown', e => {
+    const pop = $('#blurPop');
+    if (!pop || !pop.classList.contains('show')) return;
+    if (e.target.closest('#blurPop, #bBlur')) return;
+    pop.classList.remove('show');
+    $('#bBlur').classList.remove('on');
+  }, true);
 }
 
 /* ============ 预设布局 ============ */
@@ -2246,14 +2317,18 @@ class Slot {
       } catch (e) {}
     }
     this._bindFsGestures();
+    this._bindFsWatch();
     this._syncFsUi();
     this._armFsIdle();
+    if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
   exitFullscreen() {
     this.el.classList.remove('fs');
     this._fsReal = false;
+    clearInterval(this._fsWatch);
+    this._fsWatch = null;
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       const f = document.exitFullscreen || document.webkitExitFullscreen;
       if (f) { try { f.call(document); } catch (e) {} }
@@ -2263,45 +2338,50 @@ class Slot {
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
-  /* 全屏里才生效的手势：左滑看下一个、下滑退出；分格里单击播放/暂停完全不受影响 */
+  /* 全屏手势：左滑下一路、右滑上一路、下滑退出。用 pointer 事件并做指针捕获，
+     避免被播放器内部元素或浏览器自身的横滑手势截走 */
   _bindFsGestures() {
     if (this._fsg) return;
     const el = this.el;
     let g = null;
-    const onStart = e => {
-      if (!el.classList.contains('fs') || !e.touches || e.touches.length > 1) { g = null; return; }
-      const t = e.touches[0];
-      if (!t) { g = null; return; }
-      g = { x0: t.clientX, y0: t.clientY, t0: Date.now() };
-    };
-    const onEnd = e => {
-      if (!g) return;
-      const t = e.changedTouches && e.changedTouches[0];
-      if (!t) { g = null; return; }
-      const dx = t.clientX - g.x0, dy = t.clientY - g.y0, dt = Math.max(1, Date.now() - g.t0);
+    el.addEventListener('pointerdown', e => {
+      if (!el.classList.contains('fs')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      g = { x0: e.clientX, y0: e.clientY, t0: Date.now(), id: e.pointerId };
+    }, true);
+    el.addEventListener('pointerup', e => {
+      if (!g || (g.id !== undefined && e.pointerId !== g.id)) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0, dt = Math.max(1, Date.now() - g.t0);
       g = null;
       if (!el.classList.contains('fs')) return;
-      if (dt < 900 && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) { this._fsStep(dx < 0 ? 1 : -1); return; }
-      if (dy >= 110 && dy > Math.abs(dx) * 2 && dy / dt > 0.2) { this.exitFullscreen(); toast('已退出全屏'); }
-    };
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchend', onEnd, { passive: true });
-    this._fsg = { onStart, onEnd };
+      if (dt < 1000 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) { this._fsStep(dx < 0 ? 1 : -1); return; }
+      if (dy >= 100 && dy > Math.abs(dx) * 2) { this.exitFullscreen(); toast('已退出全屏'); }
+    }, true);
+    el.addEventListener('pointercancel', () => { g = null; }, true);
+    /* 键盘左右也能换路（桌面/外接键盘） */
+    document.addEventListener('keydown', e => {
+      if (!el.classList.contains('fs')) return;
+      if (e.key === 'ArrowRight') this._fsStep(1);
+      else if (e.key === 'ArrowLeft') this._fsStep(-1);
+    });
+    this._fsg = true;
   }
 
-  /* 全屏里换一路：只搬 .fs 标记，不重建播放器，切完仍在全屏 */
+  /* 全屏里换一路：只搬 .fs 标记，不重建播放器，切完仍在全屏；到头自动回绕 */
   _fsStep(dir) {
     const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
-    if (list.length <= 1) return;
+    if (!list.length) return;
+    if (list.length <= 1) { toast('只有一路视频，没有可切换的'); return; }
+    const n = list.length;
     const i = list.indexOf(this);
-    let j = i + dir;
-    if (j < 0) j = 0;
-    if (j >= list.length) j = list.length - 1;
-    if (j === i) { toast(dir > 0 ? '已经是最后一个' : '已经是第一个'); return; }
+    const j = (((i < 0 ? 0 : i) + dir) % n + n) % n;
     const next = list[j];
+    if (!next || next === this) return;
     const wasReal = this._fsReal;
     this.el.classList.remove('fs');
     this._fsReal = false;
+    clearInterval(this._fsWatch);
+    this._fsWatch = null;
     state.slots.forEach(s => s.el.classList.remove('active'));
     next.el.classList.add('fs', 'active');
     state.activeSlot = next;
@@ -2310,6 +2390,7 @@ class Slot {
     /* 真全屏挂在整个页面上，换路不用重新请求，直接把标记接过来即可 */
     if (wasReal) next._fsReal = true;
     next._bindFsGestures();
+    next._bindFsWatch();
     next._syncFsUi();
     requestAnimationFrame(() => { next.fitRotated(); next._syncBg(); });
   }
@@ -2323,15 +2404,32 @@ class Slot {
     document.body.classList.toggle('fs-web', on || realFs);
   }
 
-  /* 全屏里控制条自己循环显隐：显示 4 秒收回，点一下再出来，如此往复 */
+  /* 全屏里控制条循环显隐：显示 4 秒收回，任何触摸都重新显示并重新计时 */
   _armFsIdle(ms) {
+    this._fsLastAct = Date.now();
     clearTimeout(this._idleTimer);
     this.el.classList.remove('idle');
     this._idleTimer = setTimeout(() => { this.el.classList.add('idle'); }, ms || 4000);
   }
+  /* 定时兜底：别的代码（播放事件、进度更新）反复 showCtrl 也压不住这里，
+     只要 4 秒没有触摸就一定收起，保证「循环」真的在循环 */
+  _bindFsWatch() {
+    if (this._fsWatch) return;
+    const el = this.el;
+    const wake = () => {
+      if (!el.classList.contains('fs')) return;
+      this._fsLastAct = Date.now();
+      el.classList.remove('idle');
+    };
+    el.addEventListener('pointerdown', wake, { passive: true, capture: true });
+    el.addEventListener('touchstart', wake, { passive: true, capture: true });
+    this._fsWatch = setInterval(() => {
+      if (!el.classList.contains('fs')) return;
+      if (Date.now() - (this._fsLastAct || 0) > 4000 && !el.classList.contains('idle')) el.classList.add('idle');
+    }, 350);
+  }
   _fsToggleCtrl() {
-    if (this.el.classList.contains('idle')) this._armFsIdle();
-    else { clearTimeout(this._idleTimer); this.el.classList.add('idle'); }
+    this._armFsIdle();
   }
 
   snapshot() {
