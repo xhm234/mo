@@ -47,6 +47,12 @@ body.fs-web .stage{padding:0;gap:0}
 .icon-btn.off{color:#666}
 .mode-dot{position:absolute;bottom:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--accent);display:none;box-shadow:0 0 0 1.5px var(--panel);}
 .icon-btn.on .mode-dot{display:block;}
+/* 点击反馈：按下立刻缩一下并把图标点亮、浮出小圆点，松手约半秒后恢复 */
+.icon-btn{transition:transform .12s ease,color .12s ease}
+.icon-btn:active{transform:scale(.86)}
+.icon-btn.tap{color:var(--accent)}
+.icon-btn.tap .mode-dot{display:block;animation:tabDot .45s ease}
+@keyframes tabDot{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.35);opacity:1}100%{transform:scale(1);opacity:1}}
 
 .screen{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation;}
 .screen video{width:100%;height:100%;object-fit:contain;background:transparent;-webkit-user-select:none;user-select:none;position:relative;z-index:1;}
@@ -1454,6 +1460,8 @@ function refreshGlobalMuteIcon() {
   const allMuted = list.length > 0 && list.every(s => computeMute(s));
   btn.innerHTML = allMuted ? ICON.mute : ICON.volume;
   btn.classList.toggle('off', allMuted || list.length === 0);
+  /* 有声音时点亮 + 圆点常亮，跟主次播放按钮的反馈保持一致 */
+  btn.classList.toggle('on', !allMuted && list.length > 0);
 }
 /* iOS 的硬规则：没有"用户激活"就解除静音，Safari 会直接把这条视频停掉。
    页面上任何一次 muted=false 都可能触发这个，所以统一在这里判一下 */
@@ -4315,6 +4323,48 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 (function () {
   const bar = document.getElementById('bottomBar');
   if (!bar) return;
+
+  /* 每个按钮都补一个小圆点 + 按下点亮反馈（主次播放按钮原来就有，这里统一补齐） */
+  function ensureDot(btn) {
+    if (!btn || btn.querySelector('.mode-dot')) return;
+    const d = document.createElement('span');
+    d.className = 'mode-dot';
+    btn.appendChild(d);
+  }
+  function initDots() {
+    bar.querySelectorAll('.icon-btn').forEach(ensureDot);
+  }
+  window.__ensureBarDot = ensureDot;
+  initDots();
+  /* 有些按钮（如全部静音）会用 innerHTML 换图标，换完把圆点补回去 */
+  new MutationObserver(muts => {
+    muts.forEach(m => {
+      if (m.type === 'childList') ensureDot(m.target.closest ? m.target.closest('.icon-btn') : null);
+    });
+  }).observe(bar, { childList: true, subtree: true });
+
+  function flash(btn) {
+    if (!btn) return;
+    ensureDot(btn);
+    btn.classList.remove('tap');
+    /* 强制重排，让动画每次都重新播一遍 */
+    void btn.offsetWidth;
+    btn.classList.add('tap');
+    clearTimeout(btn.__tapT);
+    btn.__tapT = setTimeout(() => btn.classList.remove('tap'), 480);
+  }
+  /* 状态型按钮自己管 .on（主次、全屏、静音、模糊、面板打开中），其余按下就闪一下圆点 */
+  bar.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.icon-btn');
+    if (b) flash(b);
+  }, true);
+  bar.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const b = e.target.closest('.icon-btn');
+    if (b) flash(b);
+  }, true);
+  window.__barFlash = id => flash(document.getElementById(id));
+
   let dragging = false, moved = false, dragMode = null, pid = null, sx = 0, sy = 0, bl = 0, bt = 0;
 
   let idleTimer = null;
