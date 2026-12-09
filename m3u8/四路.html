@@ -6788,7 +6788,6 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       const total = edit.items.length;
       const all = total > 0 && selected.size === total;
       actionsEl.innerHTML =
-        '<button data-act="mark">标记当前</button>' +
         '<button data-act="all">' + (all ? '清空' : '全选') + '</button>' +
         '<button data-act="delsel" class="danger">删除' + (selected.size ? ' (' + selected.size + ')' : '') + '</button>';
     } else {
@@ -6813,6 +6812,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       rangeStart = -1;
     }
     render();
+    status(selected.size ? '已标记 ' + selected.size + ' 片 · 点「删除」一次清掉' : '已取消全部标记', selected.size ? 'ok' : 'dim');
   }
 
   function seekSeg(i) {
@@ -6929,7 +6929,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   function enterMulti() {
     multi = true; selected.clear(); rangeStart = -1; previewIdx = -1; activeIdx = -1;
     render();
-    status('多选模式 · 「试看」或 ◀ ▶ 逐片确认，「标记当前」打勾，点行可整段选中，最后一次性删', 'dim');
+    status('多选模式 · 「试看」逐片确认，点行打勾（点起点再点终点可整段选），最后一次性删', 'dim');
   }
 
   function exitMulti() {
@@ -6946,6 +6946,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     if (!all) for (let i = 0; i < total; i++) selected.add(i);
     rangeStart = -1;
     render();
+    status(selected.size ? '全选：已标记 ' + selected.size + ' 片' : '已清空标记', selected.size ? 'ok' : 'dim');
   }
 
   function listName() {
