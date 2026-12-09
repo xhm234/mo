@@ -759,6 +759,16 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
         </div>
         <div class="cfg-note">只有源站没开跨域、或分片路径需要改写时才用得上。填了之后 m3u8 一律走代理，代理不通会自动退回直连再试；iOS 原生播放同样生效。</div>
       </div>
+
+      <div class="cfg-group">
+        <div class="cfg-label">导出走系统快捷指令（可选）</div>
+        <input class="cfg-input" id="cfgShortcut" placeholder="留空=转M3U8；填「快捷指令」里的名字">
+        <div class="cfg-row">
+          <button class="cfg-btn" id="cfgShortcutClear">清除</button>
+          <button class="cfg-btn primary" id="cfgShortcutSave">保存名称</button>
+        </div>
+        <div class="cfg-note">分片编辑器「导出 m3u8」→「走快捷指令」时：先把清单写进剪贴板，再唤起这个快捷指令（它读剪贴板、存到你指定的文件夹）。iPhone/iPad/Mac 会唤起，其它平台只复制不唤起。</div>
+      </div>
     </div>
 
     <div class="cfg-tab" id="cfgTabRemote" hidden>
@@ -3337,16 +3347,34 @@ $('#bMute').onclick = () => {
 
 function reloadSlot(slot) {
   if (!slot || !slot.media) { toast('这一路还没有加载内容'); return; }
-  if (!slot.srcUrl) { toast('本地文件无法离线刷新，请重新选择文件'); return; }
   const startAt = isFinite(slot.media.duration) ? slot.media.currentTime : 0;
+  const restore = {
+    speedIdx: slot.speedIdx, rotation: slot.rotation, fitCover: slot.fitCover,
+    muted: slot.muted, volume: slot.volume,
+  };
+  /* 本地 m3u8：清单和分片都是 blob 句柄，先把它们接出来再重挂一次
+     （load 开头的清理会回收句柄，直接传进去就会变成"地址失效"） */
+  if (slot._hlsUrl) {
+    const blobs = (slot._localBlobs || []).slice();
+    slot._localBlobs = [];
+    slot.load({ hlsUrl: slot._hlsUrl, localBlobs: blobs, title: slot.titleOverride, startAt: startAt, restore: restore });
+    toast('已刷新本地清单');
+    return;
+  }
+  /* 本地文件（mp4/mp3）：没有网络地址可重拉，原地回到开头重新解一遍 */
+  if (!slot.srcUrl && slot.objUrl) {
+    const m = slot.media;
+    try { m.pause(); m.currentTime = 0; m.load(); } catch (e) {}
+    const p = m.play(); if (p && p.catch) p.catch(() => {});
+    toast('已重新加载本地文件');
+    return;
+  }
+  if (!slot.srcUrl) { toast('这一路没有可重新拉取的地址'); return; }
   slot.load({
     url: slot.srcUrl,
     title: slot.titleOverride,
     startAt,
-    restore: {
-      speedIdx: slot.speedIdx, rotation: slot.rotation, fitCover: slot.fitCover,
-      muted: slot.muted, volume: slot.volume,
-    },
+    restore: restore,
   });
   toast('已刷新这一路');
 }
@@ -5381,6 +5409,28 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     toast('已清除代理，m3u8 恢复直连');
   };
 
+  /* ---- 导出用的系统快捷指令名（可选）：留空就是「转M3U8」 ---- */
+  var SC_KEY = 'splitPlayerShortcut_v1';
+  function fillShortcut() {
+    var el = byId('cfgShortcut');
+    if (!el) return;
+    var v = '';
+    try { v = localStorage.getItem(SC_KEY) || ''; } catch (e) {}
+    el.value = v;
+    el.placeholder = '留空=转M3U8；填「快捷指令」里的名字';
+  }
+  if (byId('cfgShortcutSave')) byId('cfgShortcutSave').onclick = function () {
+    var v = (byId('cfgShortcut').value || '').trim();
+    try { v ? localStorage.setItem(SC_KEY, v) : localStorage.removeItem(SC_KEY); } catch (e) {}
+    toast(v ? '已保存：导出时唤起「' + v + '」' : '已恢复默认：转M3U8');
+  };
+  if (byId('cfgShortcutClear')) byId('cfgShortcutClear').onclick = function () {
+    byId('cfgShortcut').value = '';
+    try { localStorage.removeItem(SC_KEY); } catch (e) {}
+    toast('已恢复默认：转M3U8');
+  };
+  fillShortcut();
+
   Array.prototype.forEach.call(document.querySelectorAll('#cfgMask .cfg-tabs button'), function (b) {
     b.onclick = function () { switchTab(b.dataset.tab); };
   });
@@ -6838,12 +6888,16 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         '<button data-act="delsel" class="danger">删除' + (selected.size ? ' (' + selected.size + ')' : '') + '</button>';
     } else {
       /* 下载这一步是浏览器接管的：先让用户在自家按钮上确认一次，
-         免得弹出浏览器的下载框时还得回头找是哪来的文件 */
+         免得弹出浏览器的下载框时还得回头找是哪来的文件。
+         确认后两条路：走系统快捷指令（读剪贴板、自己选文件夹），或直接浏览器下载 */
       const armed = Date.now() - armedAt < 12000;
-      actionsEl.innerHTML =
-        '<button data-act="multi">多选</button>' +
-        '<button data-act="save"' + (armed ? ' class="primary"' : '') + '>' + (armed ? '确认下载' : '下载 m3u8') + '</button>' +
-        '<button data-act="apply"' + (armed ? '' : ' class="primary"') + '>用修剪结果播放</button>';
+      actionsEl.innerHTML = armed
+        ? '<button data-act="cancel">取消</button>' +
+          '<button data-act="sc" class="primary">走快捷指令</button>' +
+          '<button data-act="dl">直接下载</button>'
+        : '<button data-act="multi">多选</button>' +
+          '<button data-act="save">导出 m3u8</button>' +
+          '<button data-act="apply" class="primary">用修剪结果播放</button>';
     }
   }
 
@@ -7019,13 +7073,77 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         if (edit) renderActions();
       }, 12000);
       renderActions();
-      status('确认下载？再点一次「确认下载」 · 只存清单文本 ' + edit.items.length + ' 片，画面数据不在里面', 'dim');
+      status('确认导出？「走快捷指令」= 清单进剪贴板再唤起「' + shortcutName() + '」；「直接下载」= 浏览器存文件', 'dim');
       return;
     }
     armedAt = 0;
     clearTimeout(armedTimer);
     renderActions();
     doSave();
+  }
+
+  /* ---------- 导出：快捷指令 / 直接下载 ---------- */
+  const SC_KEY = 'splitPlayerShortcut_v1';
+  function shortcutName() {
+    try { return (localStorage.getItem(SC_KEY) || '').trim() || '转M3U8'; } catch (e) { return '转M3U8'; }
+  }
+  /* 清单进剪贴板：先走异步 API，拿不到再退回 execCommand（Safari 手势内立刻同步执行更稳） */
+  function copyText(text) {
+    return new Promise(function (resolve) {
+      let done = false;
+      const fallback = function () {
+        if (done) return; done = true;
+        let ok = false;
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) { ok = false; }
+        resolve(ok);
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { if (!done) { done = true; resolve(true); } }, fallback);
+          setTimeout(fallback, 1200);   /* 弹授权/被拒会一直挂着，别让整个流程卡住 */
+        } else fallback();
+      } catch (e) { fallback(); }
+    });
+  }
+  /* 唤起系统「快捷指令」：它读剪贴板，存到哪儿由快捷指令自己定，比网页下载灵活 */
+  async function runShortcut() {
+    if (!edit) return;
+    const text = buildList(edit);
+    const n = edit.items.length;
+    armedAt = 0;
+    clearTimeout(armedTimer);
+    renderActions();
+    const copied = await copyText(text);
+    if (!copied) {
+      status('剪贴板没写进去，改用浏览器下载', 'err');
+      doSave();
+      return;
+    }
+    const ua = navigator.userAgent || '';
+    const can = /iPad|iPhone|iPod|Macintosh/.test(ua);
+    if (!can) {
+      status('清单已复制（' + n + ' 片） · 当前平台没有快捷指令，粘贴到你们的「转 M3U8」里存盘即可', 'ok');
+      toast('清单已进剪贴板');
+      return;
+    }
+    const link = 'shortcuts://run-shortcut?name=' + encodeURIComponent(shortcutName()) + '&input=clipboard';
+    status('已唤起「' + shortcutName() + '」 · 清单 ' + n + ' 片在剪贴板', 'ok');
+    try { location.href = link; } catch (e) {}
+    /* 1.2 秒后还停在这个页面，说明没唤起（名字不对 / 没装 / 被拦），说清楚 */
+    setTimeout(function () {
+      if (document.visibilityState === 'visible' && edit) {
+        status('没唤起「' + shortcutName() + '」：核对快捷指令名字（配置管理可改），或用「直接下载」', 'err');
+      }
+    }, 1200);
   }
 
   async function doSave() {
@@ -7209,6 +7327,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     else if (a === 'mark') markCursor();
     else if (a === 'multi') enterMulti();
     else if (a === 'save') saveText();
+    else if (a === 'sc') runShortcut();
+    else if (a === 'dl') {
+      armedAt = 0; clearTimeout(armedTimer); renderActions(); doSave();
+    } else if (a === 'cancel') {
+      armedAt = 0; clearTimeout(armedTimer); renderActions();
+      status('已取消导出', 'dim');
+    }
     else if (a === 'apply') applyToSlot();
   };
 
