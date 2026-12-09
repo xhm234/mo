@@ -2339,6 +2339,7 @@ class Slot {
     this._syncFsUi();
     this._armFsIdle();
     fsAudioLock(this);
+    this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
@@ -2389,10 +2390,15 @@ class Slot {
   }
 
   /* 全屏里换一路：只搬 .fs 标记，不重建播放器，切完仍在全屏；到头自动回绕 */
-  _fsStep(dir) {
+  _fsStep(dir, auto) {
     const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
     if (!list.length) return;
-    if (list.length <= 1) { toast('只有一路视频，没有可切换的'); return; }
+    if (list.length <= 1) {
+      /* 只有一路：播完就原地重播，形成循环 */
+      if (auto) { this._fsPlay(); return; }
+      toast('只有一路视频，没有可切换的');
+      return;
+    }
     const n = list.length;
     const i = list.indexOf(this);
     const j = (((i < 0 ? 0 : i) + dir) % n + n) % n;
@@ -2419,7 +2425,17 @@ class Slot {
     next._bindFsGestures();
     next._bindFsWatch();
     next._syncFsUi();
+    next._fsPlay();
     requestAnimationFrame(() => { next.fitRotated(); next._syncBg(); });
+  }
+
+  /* 全屏里保证一路在播：播完的从头来，暂停的直接点起来 */
+  _fsPlay() {
+    const m = this.media;
+    if (!m) return;
+    try { if (m.ended || m.currentTime >= (m.duration || 1e9) - 0.05) m.currentTime = 0; } catch (e) {}
+    const p = m.play();
+    if (p && p.catch) p.catch(() => {});
   }
 
   _syncFsUi() {
@@ -2920,6 +2936,15 @@ function syncFsClass() {
 document.addEventListener('fullscreenchange', syncFsClass);
 document.addEventListener('webkitfullscreenchange', syncFsClass);
 if ($('#bFull')) $('#bFull').onclick = toggleWebFullscreen;
+
+/* 全屏里自动连播：这一路播完自动切下一路，最后一路播完回到第一路（单路则原地重播） */
+document.addEventListener('ended', e => {
+  const host = document.querySelector('.slot.fs');
+  if (!host) return;
+  const s = (state.slots || []).find(x => x.media === e.target);
+  if (!s || s.el !== host) return;
+  s._fsStep(1, true);
+}, true);
 $('#bPlay').onclick = async () => {
   const list = state.slots.filter(s => s.media);
   if (!list.length) { toast('还没有加载任何视频'); return; }
