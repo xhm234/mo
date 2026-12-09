@@ -459,6 +459,7 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 .seg-time input[type=range]{flex:1;min-width:0;height:22px;margin:0;accent-color:var(--accent);background:transparent}
 .seg-time button{flex-shrink:0;width:28px;height:26px;border-radius:8px;border:none;background:var(--panel-2);
   color:var(--text-mid);font-size:10px;line-height:1;cursor:pointer;touch-action:manipulation}
+.seg-time #segWhole{width:auto;padding:0 8px;font-size:11px;background:rgba(90,160,255,.2);color:#cfe4ff}
 .seg-status{padding:2px 16px 8px;flex-shrink:0;font-size:12px;line-height:1.45;color:var(--text-mid);min-height:18px}
 .seg-list{flex:1;min-height:0;overflow-y:auto;padding:0 16px 8px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .seg-row{display:flex;align-items:center;gap:8px;padding:7px 8px;margin-bottom:5px;border-radius:9px;
@@ -553,6 +554,7 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
       <input type="range" id="segSeek" min="0" max="0" step="0.1" value="0">
       <span class="tm" id="segDur">00:00</span>
       <button id="segNext" title="下一片">▶</button>
+      <button id="segWhole" title="回到整条预览">整条</button>
     </div>
     <div class="seg-status" id="segStatus"></div>
     <div class="seg-list" id="segList"></div>
@@ -6568,6 +6570,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   const seekEl = document.getElementById('segSeek');
   const prevBtn = document.getElementById('segPrev');
   const nextBtn = document.getElementById('segNext');
+  const wholeBtn = document.getElementById('segWhole');
+  wholeBtn.style.display = 'none';
 
   let edit = null;          /* { header, items, footer } */
   let targetSlot = null;
@@ -6745,16 +6749,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         '  ' + clock(seg.start) + '-' + clock(seg.end);
       row.innerHTML =
         (multi
-          ? '<button class="seg-mini pv" data-act="pv" data-i="' + i + '">试看</button>' +
+          ? '<button class="seg-mini pv" data-act="pv" data-i="' + i + '">' + (previewIdx === i ? '退出' : '试看') + '</button>' +
             '<span class="seg-tick">' + (selected.has(i) ? '✓' : '') + '</span>'
           : '<button class="seg-mini del" data-act="del" data-i="' + i + '">删</button>' +
-            '<button class="seg-mini pv" data-act="pv" data-i="' + i + '">预览</button>') +
+            '<button class="seg-mini pv" data-act="pv" data-i="' + i + '">' + (previewIdx === i ? '整条' : '预览') + '</button>') +
         '<span class="seg-meta"><b>' + esc(meta) + '</b><i>' + esc(tail(it.rawUrl)) + '</i></span>';
       frag.appendChild(row);
     });
     listEl.innerHTML = '';
     listEl.appendChild(frag);
     renderActions();
+    wholeBtn.style.display = previewIdx >= 0 ? '' : 'none';
     if (previewIdx >= 0) {
       const row = listEl.querySelector('.seg-row[data-i="' + previewIdx + '"]');
       if (row && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
@@ -6829,23 +6834,27 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     loadPlaylist(buildList({ header: edit.header.slice(), items: [edit.items[i]], footer: edit.footer.slice() }), true);
     render();
     status('单分片预览 #' + (i + 1) + '（' + clock(tl[i].start) + '-' + clock(tl[i].end) + '，循环）' +
-      (multi ? ' · 已标记 ' + selected.size + ' 片' : ' · 用 ◀ ▶ 逐片看'), 'ok');
+      ' · 点「整条」或这一行的「退出」回到整条', 'ok');
+  }
+
+  /* 退出单片循环，回到整条清单，并停在刚才那片的位置 */
+  function exitPreview() {
+    if (!edit || previewIdx < 0) return;
+    const i = previewIdx;
+    const tl = timeline(edit.items);
+    previewIdx = -1;
+    loadPlaylist(buildList(edit), false).then(function () {
+      const go = function () { try { video.currentTime = (tl[i] ? tl[i].start : 0) + 0.05; } catch (e) {} };
+      if (video.readyState >= 1) go();
+      else video.addEventListener('loadedmetadata', go, { once: true });
+    });
+    render();
+    status('已回到整条预览' + (multi ? ' · 已标记 ' + selected.size + ' 片' : ''), 'dim');
   }
 
   function previewSeg(i) {
     if (!edit || !edit.items[i]) return;
-    const tl = timeline(edit.items);
-    if (previewIdx === i && !multi) {            /* 再点一次退出单片预览 */
-      previewIdx = -1;
-      loadPlaylist(buildList(edit), false).then(function () {
-        const go = function () { try { video.currentTime = tl[i].start + 0.05; } catch (e) {} };
-        if (video.readyState >= 1) go();
-        else video.addEventListener('loadedmetadata', go, { once: true });
-      });
-      render();
-      status('已回到整条预览', 'dim');
-      return;
-    }
+    if (previewIdx === i) { exitPreview(); return; }
     previewAt(i);
   }
 
@@ -7099,6 +7108,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     seekHeld = false;
     seekEl.max = '0'; seekEl.value = '0';
     curEl.textContent = '00:00'; durEl.textContent = '00:00';
+    wholeBtn.style.display = 'none';
   }
 
   /* ---------- 事件 ---------- */
@@ -7167,6 +7177,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
   prevBtn.onclick = function () { stepSeg(-1); };
   nextBtn.onclick = function () { stepSeg(1); };
+  wholeBtn.onclick = function () { exitPreview(); };
 
   closeBtn.onclick = closeEditor;
   mask.addEventListener('click', function (e) { if (e.target === mask) closeEditor(); });
