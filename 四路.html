@@ -49,7 +49,7 @@ body.fs-web .stage{padding:0;gap:0}
 .icon-btn.on .mode-dot{display:block;}
 
 .screen{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation;}
-.screen video{width:100%;height:100%;object-fit:contain;background:#000;-webkit-user-select:none;user-select:none;position:relative;z-index:1;}
+.screen video{width:100%;height:100%;object-fit:contain;background:transparent;-webkit-user-select:none;user-select:none;position:relative;z-index:1;}
 .screen audio{display:none}
 /* 比例填不满时的背景：把当前画面缩到 64px 宽画进 canvas，再用 CSS 放大模糊铺底，比再开一路视频省得多 */
 .screen .bg-fill{
@@ -111,7 +111,7 @@ input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#333
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:none}
 
 .bottom-bar{
-  position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:60;
+  position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:75;
   display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--panel);border-radius:999px;
   width:max-content;max-width:272px;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
@@ -876,6 +876,31 @@ function parseId3Cover(buf) {
   return null;
 }
 
+/* 兜底：标签长度字段写错、或干脆不是标准 ID3 时，直接在字节流里找 JPEG/PNG 图片头，
+   截到图片结束标记为止。能救回大部分「音乐软件能显封面、这里显占位图」的文件 */
+function scanImageInBuffer(buf) {
+  try {
+    var b = new Uint8Array(buf), n = b.length;
+    for (var i = 0; i + 3 < n; i++) {
+      if (b[i] === 0xff && b[i + 1] === 0xd8 && b[i + 2] === 0xff) {  /* JPEG SOI */
+        for (var j = i + 3; j + 1 < n; j++) {
+          if (b[j] === 0xff && b[j + 1] === 0xd9 && j - i > 4096) {   /* EOI */
+            return new Blob([b.subarray(i, j + 2)], { type: 'image/jpeg' });
+          }
+        }
+      }
+      if (b[i] === 0x89 && b[i + 1] === 0x50 && b[i + 2] === 0x4e && b[i + 3] === 0x47) {  /* PNG */
+        for (var k = i + 4; k + 7 < n; k++) {
+          if (b[k] === 0x49 && b[k + 1] === 0x45 && b[k + 2] === 0x4e && b[k + 3] === 0x44) {
+            return new Blob([b.subarray(i, k + 8)], { type: 'image/png' });
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
 /* 对外：给一个音频地址，回调里拿到封面（拿不到就是占位图），同一地址只解一次 */
 function loadAudioCover(url, cb) {
   var done = typeof cb === 'function' ? cb : function () {};
@@ -892,6 +917,7 @@ function loadAudioCover(url, cb) {
   readHeadBytes(url).then(function (buf) {
     var blob = null;
     try { blob = parseId3Cover(buf); } catch (e) { blob = null; }
+    if (!blob) { try { blob = scanImageInBuffer(buf); } catch (e) {} }
     if (!blob) { finish(COVER_FALLBACK); return; }
     var src = '';
     try { src = URL.createObjectURL(blob); } catch (e) { src = ''; }
@@ -1643,7 +1669,24 @@ class Slot {
 
     this.screen.addEventListener('click', e => {
       if (Date.now() < suppressClickUntil) return;
-      if (e.target.closest('.icon-btn, .center-ctrl, .placeholder, .progress-row, input, .audio-card, .vol-popup')) return;
+      if (e.target.closest('.icon-btn, .center-ctrl, .placeholder, .progress-row, input, .vol-popup')) return;
+      if (!this.isAudio && e.target.closest('.audio-card')) return;
+      /* 音频（MP3）：单击播放、再单击停止 —— 不走双击全屏那套延时，点一下就响应 */
+      if (this.isAudio && this.media) {
+        e.preventDefault();
+        clearTimeout(this._clickTimer);
+        this._clickTimer = null;
+        if (this.media.paused || this.media.ended) {
+          if (this.media.ended) { try { this.media.currentTime = 0; } catch (err) {} }
+          const p = this.media.play();
+          if (p && p.catch) p.catch(() => {});
+        } else {
+          this.media.pause();
+        }
+        this.setPlayIcon(this.media.paused);
+        showCtrl(this);
+        return;
+      }
 
       e.preventDefault();
       if (this._clickTimer) {
@@ -2169,18 +2212,95 @@ class Slot {
     if (this.el.classList.contains('fs')) { this.exitFullscreen(); return; }
     state.slots.forEach(s => s.el.classList.remove('active'));
     this.el.classList.add('active');
+    state.activeSlot = this;
+    state.lastSlot = this;
     showCtrl(this);
-    const req = this.el.requestFullscreen || this.el.webkitRequestFullscreen;
-    if (req) { try { const p = req.call(this.el); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
     this.el.classList.add('fs');
+    /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
+       槽位只用 .fs 铺满可视区 —— 安卓 Chrome / 桌面能隐藏地址栏，iOS 自动退化为纯 CSS 铺满 */
+    const target = document.documentElement;
+    const req = target.requestFullscreen || target.webkitRequestFullscreen || target.webkitRequestFullScreen;
+    if (req) {
+      try {
+        const p = req.call(target, { navigationUI: 'hide' });
+        if (p && p.then) p.then(() => { this._fsReal = true; }).catch(() => {});
+        else this._fsReal = true;
+      } catch (e) {}
+    }
+    this._bindFsGestures();
+    this._syncFsUi();
+    requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
   exitFullscreen() {
     this.el.classList.remove('fs');
+    this._fsReal = false;
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       const f = document.exitFullscreen || document.webkitExitFullscreen;
       if (f) { try { f.call(document); } catch (e) {} }
     }
+    this._syncFsUi();
+    requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
+  }
+
+  /* 全屏里才生效的手势：左滑看下一个、下滑退出；分格里单击播放/暂停完全不受影响 */
+  _bindFsGestures() {
+    if (this._fsg) return;
+    const el = this.el;
+    let g = null;
+    const onStart = e => {
+      if (!el.classList.contains('fs') || !e.touches || e.touches.length > 1) { g = null; return; }
+      const t = e.touches[0];
+      if (!t) { g = null; return; }
+      g = { x0: t.clientX, y0: t.clientY, t0: Date.now() };
+    };
+    const onEnd = e => {
+      if (!g) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) { g = null; return; }
+      const dx = t.clientX - g.x0, dy = t.clientY - g.y0, dt = Math.max(1, Date.now() - g.t0);
+      g = null;
+      if (!el.classList.contains('fs')) return;
+      if (dt < 900 && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.5) { this._fsStep(dx < 0 ? 1 : -1); return; }
+      if (dy >= 110 && dy > Math.abs(dx) * 2 && dy / dt > 0.2) { this.exitFullscreen(); toast('已退出全屏'); }
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    this._fsg = { onStart, onEnd };
+  }
+
+  /* 全屏里换一路：只搬 .fs 标记，不重建播放器，切完仍在全屏 */
+  _fsStep(dir) {
+    const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
+    if (list.length <= 1) return;
+    const i = list.indexOf(this);
+    let j = i + dir;
+    if (j < 0) j = 0;
+    if (j >= list.length) j = list.length - 1;
+    if (j === i) { toast(dir > 0 ? '已经是最后一个' : '已经是第一个'); return; }
+    const next = list[j];
+    const wasReal = this._fsReal;
+    this.el.classList.remove('fs');
+    this._fsReal = false;
+    state.slots.forEach(s => s.el.classList.remove('active'));
+    next.el.classList.add('fs', 'active');
+    state.activeSlot = next;
+    state.lastSlot = next;
+    showCtrl(next);
+    /* 真全屏挂在整个页面上，换路不用重新请求，直接把标记接过来即可 */
+    if (wasReal) next._fsReal = true;
+    next._bindFsGestures();
+    next._syncFsUi();
+    requestAnimationFrame(() => { next.fitRotated(); next._syncBg(); });
+  }
+
+  _syncFsUi() {
+    const b = document.getElementById('bFull');
+    const on = !!document.querySelector('.slot.fs');
+    if (b) { b.classList.toggle('on', on); b.title = on ? '退出全屏' : '全屏'; }
+    let realFs = false;
+    try { realFs = !!document.querySelector(':fullscreen'); } catch (e) {}
+    document.body.classList.toggle('fs-web', on || realFs);
   }
 
   snapshot() {
@@ -2578,33 +2698,46 @@ function fsSupported() {
   const el = document.documentElement;
   return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.msRequestFullscreen);
 }
+/* 该全屏的那一路：当前激活的那路优先，其次最后播放的，最后任意有画面的 */
+function fsTargetSlot() {
+  const vis = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
+  const act = vis.find(s => s.el.classList.contains('active'));
+  if (act) return act;
+  if (state.activeSlot && state.activeSlot.media && state.activeSlot.el.style.display !== 'none') return state.activeSlot;
+  if (state.lastSlot && state.lastSlot.media && state.lastSlot.el.style.display !== 'none') return state.lastSlot;
+  return vis[0] || (state.slots || []).find(s => s.media) || null;
+}
+function fsCurrentSlot() {
+  const el = document.querySelector('.slot.fs');
+  if (!el) return null;
+  return (state.slots || []).find(s => s.el === el) || null;
+}
 async function toggleWebFullscreen() {
-  const d = fsDoc();
-  if (fsEl()) {
-    const exit = d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen;
-    try { if (exit) await exit.call(d); } catch (e) {}
-    return;
-  }
-  if (!fsSupported()) {
-    /* iOS Safari 没有网页全屏 API：退一步用当前槽位的系统全屏播放器，同样能铺满屏幕 */
-    const s = (state.slots || []).find(x => x.media && x.el.style.display !== 'none') || (state.slots || []).find(x => x.media);
-    const v = s && s.media;
-    if (v && typeof v.webkitEnterFullscreen === 'function') {
-      try { v.webkitEnterFullscreen(); return; } catch (e) {}
+  const cur = fsCurrentSlot();
+  if (cur) { cur.exitFullscreen(); return; }
+  /* 主次模式自带沉浸全屏（含手势），能接管就交给它 */
+  const mmRoot = document.getElementById('mmRoot');
+  if (mmRoot && mmRoot.classList.contains('show') && window.__mmImmersive) {
+    const t0 = state.activeSlot || state.lastSlot || fsTargetSlot();
+    if (t0) {
+      const ok = window.__mmImmersive.enterSlot ? window.__mmImmersive.enterSlot(t0) : window.__mmImmersive.tryEnter(t0);
+      if (ok) return;
     }
-    toast('当前浏览器不支持网页全屏，可用系统手势或播放器自带的全屏');
-    return;
   }
-  const el = document.documentElement;
-  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.msRequestFullscreen;
-  try {
-    await req.call(el, { navigationUI: 'hide' });
-  } catch (e) {
-    toast('全屏被浏览器拒绝，请再点一次');
-  }
+  const t = fsTargetSlot();
+  if (!t) { toast('先加载一个视频再全屏'); return; }
+  activateSlot(t);
+  t.enterFullscreen();
 }
 function syncFsClass() {
-  const on = !!fsEl();
+  const realFs = !!fsEl();
+  /* 真全屏被系统手势 / ESC 退出时，把残留的 .fs 一起收掉，避免卡在铺满状态 */
+  if (!realFs) {
+    (state.slots || []).forEach(s => {
+      if (s._fsReal) { s._fsReal = false; s.el.classList.remove('fs'); }
+    });
+  }
+  const on = realFs || !!fsCurrentSlot();
   document.body.classList.toggle('fs-web', on);
   const b = $('#bFull');
   if (b) { b.title = on ? '退出全屏' : '全屏'; b.classList.toggle('on', on); }
@@ -3960,6 +4093,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       if (ifsOn) { exitImmersive(); return true; }
       if (!root.classList.contains('show') || !mainSlot || slot !== mainSlot) return false;
       enterImmersive();
+      return true;
+    },
+    /* 底部「全屏」用：主次里点哪个候选就先把那个切到主窗，再进沉浸全屏（同样带手势） */
+    enterSlot(slot) {
+      if (ifsOn) { exitImmersive(); return true; }
+      if (!root.classList.contains('show') || !slot) return false;
+      const i = mmState.videos.findIndex(v => v.slot === slot);
+      if (i < 0) return false;
+      if (mainSlot === slot) { enterImmersive(); return true; }
+      if (i !== mmState.active) { try { switchMain(i, true); } catch (e) {} }
+      setTimeout(() => { if (mainSlot === slot) enterImmersive(); }, 80);
       return true;
     },
     exit() { exitImmersive(); }
