@@ -53,12 +53,12 @@ body.fs-web .stage{padding:0;gap:0}
 .screen audio{display:none}
 /* 比例填不满时的背景：把当前画面缩到 64px 宽画进 canvas，再用 CSS 放大模糊铺底，比再开一路视频省得多 */
 .screen .bg-fill{
-  position:absolute;inset:-6%;width:112%;height:112%;z-index:0;
+  position:absolute;inset:-12%;width:124%;height:124%;z-index:0;
   display:block;pointer-events:none;opacity:0;transition:opacity .35s;
-  filter:blur(26px) saturate(1.25) brightness(.62);
-  transform:scale(1.02);
+  filter:blur(46px) saturate(1.35) brightness(.55);
+  transform:scale(1.06);
 }
-.screen .bg-fill.on{opacity:.92}
+.screen .bg-fill.on{opacity:.96}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
@@ -1684,7 +1684,17 @@ class Slot {
           this.media.pause();
         }
         this.setPlayIcon(this.media.paused);
-        showCtrl(this);
+        if (this.el.classList.contains('fs')) this._armFsIdle();
+        else showCtrl(this);
+        return;
+      }
+
+      /* 全屏里：点一下只做控制条的显/隐循环（显示 4 秒自动收），不用等双击判定 */
+      if (this.el.classList.contains('fs')) {
+        e.preventDefault();
+        clearTimeout(this._clickTimer);
+        this._clickTimer = null;
+        this._fsToggleCtrl();
         return;
       }
 
@@ -1703,6 +1713,14 @@ class Slot {
         else { clearTimeout(this._idleTimer); this.el.classList.add('idle'); }
       }, CONFIG.CLICK_DELAY_MS);
     });
+
+    /* 全屏里双击 = 退出全屏（单击已经用来切控制条了，双击单独给个出口） */
+    this.screen.addEventListener('dblclick', e => {
+      if (!this.el.classList.contains('fs')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.exitFullscreen();
+    }, true);
   }
 
   toggleVolPopup(show) {
@@ -2229,6 +2247,7 @@ class Slot {
     }
     this._bindFsGestures();
     this._syncFsUi();
+    this._armFsIdle();
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
@@ -2240,6 +2259,7 @@ class Slot {
       if (f) { try { f.call(document); } catch (e) {} }
     }
     this._syncFsUi();
+    showCtrl(this);
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
@@ -2286,7 +2306,7 @@ class Slot {
     next.el.classList.add('fs', 'active');
     state.activeSlot = next;
     state.lastSlot = next;
-    showCtrl(next);
+    next._armFsIdle();
     /* 真全屏挂在整个页面上，换路不用重新请求，直接把标记接过来即可 */
     if (wasReal) next._fsReal = true;
     next._bindFsGestures();
@@ -2301,6 +2321,17 @@ class Slot {
     let realFs = false;
     try { realFs = !!document.querySelector(':fullscreen'); } catch (e) {}
     document.body.classList.toggle('fs-web', on || realFs);
+  }
+
+  /* 全屏里控制条自己循环显隐：显示 4 秒收回，点一下再出来，如此往复 */
+  _armFsIdle(ms) {
+    clearTimeout(this._idleTimer);
+    this.el.classList.remove('idle');
+    this._idleTimer = setTimeout(() => { this.el.classList.add('idle'); }, ms || 4000);
+  }
+  _fsToggleCtrl() {
+    if (this.el.classList.contains('idle')) this._armFsIdle();
+    else { clearTimeout(this._idleTimer); this.el.classList.add('idle'); }
   }
 
   snapshot() {
