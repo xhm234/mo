@@ -24,9 +24,8 @@
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;touch-action:manipulation;}
-/* 撑满可视区：iOS 用 -webkit-fill-available 兜底，安卓/新版用 dvh，避免地址栏收起后底部留白 */
-html{height:-webkit-fill-available}
-body{height:100vh;height:100dvh;height:-webkit-fill-available}
+/* 撑满可视区：优先 dvh（地址栏收起/展开时高度跟着变，不留白也不被裁） */
+body{height:100vh;height:100dvh;overscroll-behavior:none}
 
 /* 播放画布贴边：只保留安全区（刘海 / 底部小黑条），不再预留工具栏那 84px —— 工具栏是悬浮层 */
 .stage{display:grid;height:100%;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);gap:var(--gap)}
