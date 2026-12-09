@@ -884,6 +884,7 @@ const CONFIG = {
   VOL_LONG_MS: 500,
   MORE_AUTO_CLOSE_MS: 5000,
   SAVE_KEY: 'splitPlayerSave_v3',
+  LOOP_KEY: 'splitPlayerLoopGrid_v1',
   SAVE_VERSION: 3,
   CUSTOM_KEY: 'splitPlayerCustom_v2',
   /* 最后用的那一套布局（含自定义）。布局面板点一下就写，不依赖"保存"按钮 */
@@ -1116,6 +1117,17 @@ const state = {
   /* 自定义布局最多 5 套，每套 {cols, rows, cells} */
   customs: [],
 };
+
+/* 网格里是否播完接着循环：默认开，改过就记在本机（主次有自己的循环开关） */
+try { state.loop = localStorage.getItem(CONFIG.LOOP_KEY) !== '0'; } catch (e) { state.loop = true; }
+
+/* 一次性把循环开关落到所有网格窗口上：新加的窗口在 load 时也会读 state.loop */
+function setLoopAll(v) {
+  state.loop = !!v;
+  try { localStorage.setItem(CONFIG.LOOP_KEY, state.loop ? '1' : '0'); } catch (e) {}
+  state.slots.forEach(s => { if (s.media) s.media.loop = state.loop; });
+  toast(state.loop ? '循环播放：开（播完从头再来）' : '循环播放：关（播完停在最后一帧）');
+}
 
 function fmt(sec) {
   if (!isFinite(sec) || sec < 0) return '00:00';
@@ -1716,6 +1728,7 @@ function openMore(slot) {
     { icon: ICON.snap, label: '截图', cb: () => { slot.snap(); closeMore(); } },
     { icon: ICON.pip, label: '画中画', cb: () => { slot.togglePip(); closeMore(); } },
     { icon: ICON.refresh, label: '刷新', cb: () => { reloadSlot(slot); closeMore(); } },
+    { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
   ];
@@ -2349,6 +2362,8 @@ class Slot {
     media.controls = false;
     media.muted = true;
     media.volume = 0;
+    /* 网格窗口默认播完循环；主次候选有自己的 loop（mmState.loop），别被这里覆盖 */
+    if (!this.isMmSlot) media.loop = !!state.loop;
 
     if (hlsUrl) {
       /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址
@@ -2454,7 +2469,7 @@ class Slot {
       /* 直接换 src 就会隐式重新加载；不要先清空 src 再 load，否则会触发一次假的 error 提示 */
       m.src = url;
     }
-    m.loop = false;
+    m.loop = this.isMmSlot ? m.loop : !!state.loop;
     try { m.currentTime = 0; } catch (e) {}
     this._syncRate();
     if (this.audioCard) this.audioCard.style.display = isAudio ? 'flex' : 'none';
@@ -4501,7 +4516,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     pauseGridForMM();
     refreshWakeLock();
     setTimeout(refreshWakeLock, 800);
-    if (bModeBtn) bModeBtn.classList.add('on');
+    if (bModeBtn) { bModeBtn.classList.add('on'); bModeBtn.title = '返回网格（再点一次回主次）'; }
 
     hookToolbar();
   }
@@ -4527,8 +4542,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     refreshWakeLock();
     /* 回到网格后，工具条上的添加/删除要还给网格，别继续往主次列表里加 */
     unhookToolbar();
-    /* 圆点留着：模式还开着，只是暂时回到网格 */
-    if (bModeBtn) bModeBtn.classList.add('on');
+    /* 已经在网格里了，圆点和高亮要灭掉；主次列表仍在后台保留，再点一次接着播 */
+    if (bModeBtn) {
+      bModeBtn.classList.remove('on');
+      bModeBtn.title = '继续主次播放';
+    }
     toast('已返回网格，主次播放进度保留');
   }
 
@@ -4553,7 +4571,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     refreshWakeLock();
     setTimeout(refreshWakeLock, 800);
     hookToolbar();
-    if (bModeBtn) bModeBtn.classList.add('on');
+    if (bModeBtn) { bModeBtn.classList.add('on'); bModeBtn.title = '返回网格（再点一次回主次）'; }
     return true;
   }
 
@@ -4591,7 +4609,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     resumeGridAfterMM();
     refreshWakeLock();
 
-    if (bModeBtn) bModeBtn.classList.remove('on');
+    if (bModeBtn) { bModeBtn.classList.remove('on'); bModeBtn.title = '主次播放'; }
     unhookToolbar();
     if (state.curPreset) applyPreset(state.curPreset);
   }
