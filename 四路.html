@@ -737,7 +737,7 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 
 <input type="file" id="cfgFileInput" accept=".json,.txt,application/json,text/plain" hidden>
 
-<input type="file" id="fileInput" accept="video/*,audio/*,.m3u8,.mp3,.mp4" multiple hidden>
+<input type="file" id="fileInput" accept="video/*,audio/*,.m3u8,.ts,.mp3,.mp4" multiple hidden>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -2106,11 +2106,18 @@ class Slot {
       try { URL.revokeObjectURL(this.objUrl); } catch (e) {}
       this.objUrl = null;
     }
+    /* 本地 HLS 的清单/分片 blob 一起释放，避免换源后内存里越堆越多 */
+    if (this._localBlobs && this._localBlobs.length) {
+      this._localBlobs.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+      this._localBlobs = [];
+    }
   }
 
   /* 挂载 hls.js 到指定媒体元素，失败返回 false
      配置了中转就走中转地址，否则先直连 */
   _hlsSrc(url) {
+    /* 本地 HLS 用的是 blob: 清单，不能再套代理 */
+    if (/^blob:/i.test(url)) return url;
     const base = hlsProxyBase();
     return base ? hlsProxyWrap(base, url) : url;
   }
@@ -2213,10 +2220,11 @@ class Slot {
     const o = opts || {};
     const file = o.file || null;
     const url = o.url || '';
+    const hlsUrl = o.hlsUrl || '';
     const startAt = o.startAt || 0;
     const restore = o.restore || null;
 
-    if (!file && !url) return;
+    if (!file && !url && !hlsUrl) return;
 
     this._teardownMedia();
 
@@ -2230,10 +2238,10 @@ class Slot {
       this.speedIdx = 1; this.rotation = 0; this.fitCover = false; this.muted = true; this.volume = 1;
     }
 
-    const name = file ? file.name : url;
+    const name = file ? file.name : (hlsUrl ? (o.title || '本地 HLS') : url);
     this.name = name || '';
     this.titleOverride = o.title || '';
-    this.isAudio = file ? CONFIG.AUDIO_RE.test(file.name) : CONFIG.AUDIO_RE.test(url);
+    this.isAudio = file ? CONFIG.AUDIO_RE.test(file.name) : (hlsUrl ? false : CONFIG.AUDIO_RE.test(url));
     this.srcUrl = '';
     this.objUrl = null;
 
@@ -2246,8 +2254,17 @@ class Slot {
     media.muted = true;
     media.volume = 0;
 
-    if (file) {
-      if (CONFIG.HLS_RE.test(file.name)) toast('本地 .m3u8 列表受浏览器限制，请改用网络链接方式加载');
+    if (hlsUrl) {
+      /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址 */
+      this._localBlobs = (o.localBlobs || []).slice();
+      if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
+      if (window.Hls && window.Hls.isSupported()) {
+        if (!this._attachHls(media, hlsUrl)) return;
+      } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
+        media.src = hlsUrl;
+      } else { toast('这个浏览器不支持本地 HLS 播放'); return; }
+    } else if (file) {
+      if (CONFIG.HLS_RE.test(file.name)) toast('本地 .m3u8 需要把清单和分片一起选中，或改用网络链接');
       try {
         this.objUrl = URL.createObjectURL(file);
         media.src = this.objUrl;
@@ -2829,6 +2846,87 @@ function parseLinks(text) {
     .filter(s => s && /^https?:\/\//i.test(s));
 }
 /* 多条导入：主次模式全加到候选；网格模式填当前路，多的自动找空格 */
+/* ==================== 本地 m3u8：清单 + 分片一起选中即可播放 ====================
+   浏览器不许 input 读同目录的其它文件，所以改成"一次多选"：把 .m3u8 和它引用的
+   分片/密钥/初始化段一起选进来，把清单里的相对路径改写成 blob: 地址再交给 hls.js。
+   清单里写死的外链（http/https）原样保留，照样能拉。 */
+function readAsText(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result || ''));
+    fr.onerror = () => reject(fr.error || new Error('read error'));
+    fr.readAsText(file);
+  });
+}
+
+async function buildLocalHls(files) {
+  const m3u = files.find(f => CONFIG.HLS_RE.test(f.name || ''));
+  if (!m3u) {
+    /* 没给清单，只给了 ts 分片：自己拼一份单路清单，第一个分片起播（浏览器本身放不了裸 ts） */
+    const tss = files.filter(f => /\.ts$/i.test(f.name || ''));
+    if (!tss.length) return { ok: false, reason: 'no-playlist' };
+    tss.sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+    const segs = tss.map(f => URL.createObjectURL(f));
+    const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-TARGETDURATION:10'];
+    segs.forEach(u => { lines.push('#EXTINF:10.0,'); lines.push(u); });
+    lines.push('#EXT-X-ENDLIST');
+    const pUrl = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'application/vnd.apple.mpegurl' }));
+    return { ok: true, playlistUrl: pUrl, blobs: segs.concat([pUrl]), title: String(tss[0].name).replace(/\.ts$/i, '') };
+  }
+  const text = await readAsText(m3u);
+  const byPath = new Map(), byName = new Map();
+  files.forEach(f => {
+    const p = String(f.webkitRelativePath || f.name || '').replace(/\\/g, '/').toLowerCase();
+    byPath.set(p, f);
+    const n = p.split('/').pop();
+    if (!byName.has(n)) byName.set(n, f);
+  });
+  const blobs = [], missing = [];
+  const pick = key => {
+    const k = String(key).replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+    const f = byPath.get(k) || byName.get(k.split('/').pop());
+    if (!f) { missing.push(key); return null; }
+    const u = URL.createObjectURL(f);
+    blobs.push(u);
+    return u;
+  };
+  const resolve = raw => {
+    const r = String(raw || '').trim();
+    if (!r) return null;
+    if (/^(blob:|data:)/i.test(r)) return r;
+    if (/^https?:\/\//i.test(r)) return r;
+    let p = r.split('?')[0].split('#')[0];
+    try { p = decodeURIComponent(p); } catch (e) {}
+    if (p.startsWith('/')) p = p.slice(1);
+    return pick(p);
+  };
+  const out = text.split(/\r?\n/).map(line => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (m, u) => 'URI="' + (resolve(u) || u) + '"');
+    return resolve(t) || t;
+  });
+  if (missing.length) {
+    return { ok: false, reason: 'missing', count: missing.length, sample: Array.from(new Set(missing)).slice(0, 3) };
+  }
+  const playUrl = URL.createObjectURL(new Blob([out.join('\n')], { type: 'application/vnd.apple.mpegurl' }));
+  blobs.push(playUrl);
+  return { ok: true, playlistUrl: playUrl, blobs, title: m3u.name.replace(/\.m3u8?$/i, '') };
+}
+
+async function loadLocalHls(target, files) {
+  let r;
+  try { r = await buildLocalHls(files); } catch (e) { toast('本地清单读取失败'); return; }
+  if (!r.ok) {
+    if (r.reason === 'missing') {
+      toast('清单引用的 ' + r.count + ' 个文件没选中（如 ' + r.sample[0] + '）：请把 m3u8 和分片一起多选');
+    } else toast('没找到 m3u8 清单或 ts 分片');
+    return;
+  }
+  target.load({ hlsUrl: r.playlistUrl, localBlobs: r.blobs, title: r.title });
+  toast('本地 HLS 已载入（' + files.length + ' 个文件）');
+}
+
 function loadManyLinks(target, urls) {
   if (!target || !urls.length) return null;
   if (target.__mm) { urls.forEach(u => target.load({ url: u })); return { loaded: urls.length, dropped: 0 }; }
@@ -2847,22 +2945,26 @@ function closeModal() {
 $('#pickFile').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = e => {
   const files = Array.from(e.target.files || []);
-  if (files.length && state.modalTarget) {
-    const t = state.modalTarget;
-    if (t.__mm) {
-      files.forEach(f => t.load({ file: f }));
-    } else {
-      t.load({ file: files[0] });
-      let dropped = 0;
-      files.slice(1).forEach(f => {
-        const empty = state.slots.find(s => !s.media && s.el.style.display !== 'none' && s !== t);
-        if (empty) empty.load({ file: f }); else dropped++;
-      });
-      if (dropped) toast('已载入 ' + (files.length - dropped) + ' 个文件，' + dropped + ' 个没有空窗口，未载入');
-    }
+  const target = state.modalTarget;
+  e.target.value = '';
+  if (!files.length || !target) { closeModal(); return; }
+  /* 选进来的是本地 HLS（清单/分片）：整批当一路播，不要拆成多路 */
+  if (files.some(f => CONFIG.HLS_RE.test(f.name || '') || /\.ts$/i.test(f.name || ''))) {
+    loadLocalHls(target, files).then(closeModal, closeModal);
+    return;
+  }
+  if (target.__mm) {
+    files.forEach(f => target.load({ file: f }));
+  } else {
+    target.load({ file: files[0] });
+    let dropped = 0;
+    files.slice(1).forEach(f => {
+      const empty = state.slots.find(s => !s.media && s.el.style.display !== 'none' && s !== target);
+      if (empty) empty.load({ file: f }); else dropped++;
+    });
+    if (dropped) toast('已载入 ' + (files.length - dropped) + ' 个文件，' + dropped + ' 个没有空窗口，未载入');
   }
   closeModal();
-  e.target.value = '';
 };
 $('#confirmLink').onclick = () => {
   const raw = $('#linkInput').value.trim();
