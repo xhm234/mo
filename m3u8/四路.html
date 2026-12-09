@@ -2107,10 +2107,7 @@ class Slot {
       this.objUrl = null;
     }
     /* 本地 HLS 的清单/分片 blob 一起释放，避免换源后内存里越堆越多 */
-    if (this._localBlobs && this._localBlobs.length) {
-      this._localBlobs.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
-      this._localBlobs = [];
-    }
+    this._dropLocalBlobs();
   }
 
   /* 挂载 hls.js 到指定媒体元素，失败返回 false
@@ -2120,6 +2117,12 @@ class Slot {
     if (/^blob:/i.test(url)) return url;
     const base = hlsProxyBase();
     return base ? hlsProxyWrap(base, url) : url;
+  }
+  _dropLocalBlobs() {
+    if (this._localBlobs && this._localBlobs.length) {
+      this._localBlobs.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+      this._localBlobs = [];
+    }
   }
   _destroyHls() {
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
@@ -2259,10 +2262,10 @@ class Slot {
       this._localBlobs = (o.localBlobs || []).slice();
       if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
       if (window.Hls && window.Hls.isSupported()) {
-        if (!this._attachHls(media, hlsUrl)) return;
+        if (!this._attachHls(media, hlsUrl)) { this._dropLocalBlobs(); return; }
       } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
         media.src = hlsUrl;
-      } else { toast('这个浏览器不支持本地 HLS 播放'); return; }
+      } else { this._dropLocalBlobs(); toast('这个浏览器不支持本地 HLS 播放'); return; }
     } else if (file) {
       if (CONFIG.HLS_RE.test(file.name)) toast('本地 .m3u8 需要把清单和分片一起选中，或改用网络链接');
       try {
@@ -2326,7 +2329,10 @@ class Slot {
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
     try { m.pause(); } catch (e) {}
     this.srcUrl = url;
+    /* 本地文件换成网络源：把旧的 blob 句柄交还，不然文件句柄会一直被占着 */
+    if (this.objUrl) { try { URL.revokeObjectURL(this.objUrl); } catch (e) {} }
     this.objUrl = null;
+    this._dropLocalBlobs();
     this.name = url;
     this.isAudio = isAudio;
     if (CONFIG.HLS_RE.test(url) && window.Hls && window.Hls.isSupported()) {
