@@ -2041,6 +2041,9 @@ class Slot {
     if (!m || this.isAudio) return;
     if (m.tagName !== 'VIDEO') return;
     if (CONFIG.HLS_RE.test(this.srcUrl || '')) return;
+    /* 本地清单（srcUrl 是空的）同样不算音频：MSE 在 loadedmetadata 时 videoWidth 常常还是 0，
+       照音频处理会把画面换掉，看着就像"打不开" */
+    if (this._hlsUrl) return;
     /* 只要有一点视频轨迹象就保持原样：视频播放逻辑一律不动 */
     if (m.videoWidth > 0 || m.videoHeight > 0) return;
     if (typeof m.webkitVideoDecodedByteCount === 'number' && m.webkitVideoDecodedByteCount > 0) return;
@@ -2338,13 +2341,29 @@ class Slot {
     media.volume = 0;
 
     if (hlsUrl) {
-      /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址 */
+      /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址
+         （只选了一个 m3u8 也可以：分片是清单里写死的绝对地址，照样走网络） */
       this._localBlobs = (o.localBlobs || []).slice();
       if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
       if (window.Hls && window.Hls.isSupported()) {
         if (!this._attachHls(media, hlsUrl)) { this._dropLocalBlobs(); return; }
       } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
         media.src = hlsUrl;
+      } else if (typeof window.__ensureHls === 'function') {
+        /* hls.js 还在路上（多 CDN 兜底是按需加载的）：等它到位再接一次，别急着判死 */
+        const self = this;
+        toast('正在加载播放组件…');
+        window.__ensureHls().then(ok => {
+          /* 等组件期间可能已经换源或换槽：只认这一次的清单和这个媒体元素 */
+          if (self._hlsUrl !== hlsUrl) return;
+          if (self.media && self.media !== media) return;
+          if (ok && window.Hls && window.Hls.isSupported()) {
+            if (self._attachHls(media, hlsUrl)) {
+              const p2 = media.play();
+              if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
+            } else { self._dropLocalBlobs(); }
+          } else { self._dropLocalBlobs(); toast('播放组件没加载成功：本地清单放不了，可改用链接（或配 m3u8 中转代理）'); }
+        });
       } else { this._dropLocalBlobs(); toast('这个浏览器不支持本地 HLS 播放'); return; }
     } else if (file) {
       if (CONFIG.HLS_RE.test(file.name)) toast('本地 .m3u8 需要把清单和分片一起选中，或改用网络链接');
@@ -6823,7 +6842,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       const armed = Date.now() - armedAt < 12000;
       actionsEl.innerHTML =
         '<button data-act="multi">多选</button>' +
-        '<button data-act="save"' + (armed ? ' class="primary"' : '') + '>' + (armed ? '确认下载' : '下载清单') + '</button>' +
+        '<button data-act="save"' + (armed ? ' class="primary"' : '') + '>' + (armed ? '确认下载' : '下载 m3u8') + '</button>' +
         '<button data-act="apply"' + (armed ? '' : ' class="primary"') + '>用修剪结果播放</button>';
     }
   }
