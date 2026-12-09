@@ -47,9 +47,9 @@ body.fs-web .stage{padding:0;gap:0}
 .icon-btn.off{color:#666}
 .mode-dot{position:absolute;bottom:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--accent);display:none;box-shadow:0 0 0 1.5px var(--panel);}
 .icon-btn.on .mode-dot{display:block;}
-/* 点击反馈：按下立刻缩一下并把图标点亮、浮出小圆点，松手约半秒后恢复 */
-.icon-btn{transition:transform .12s ease,color .12s ease}
-.icon-btn:active{transform:scale(.86)}
+/* 点击反馈只给播放 / 暂停 / 声音 / 主次 / 全屏 / 推送这六个按钮，其余不闪不缩 */
+#bPlay,#bPause,#bMute,#bMode,#bFull,#bClip{transition:transform .12s ease,color .12s ease}
+#bPlay:active,#bPause:active,#bMute:active,#bMode:active,#bFull:active,#bClip:active{transform:scale(.86)}
 .icon-btn.tap{color:var(--accent)}
 .icon-btn.tap .mode-dot{display:block;animation:tabDot .45s ease}
 @keyframes tabDot{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.35);opacity:1}100%{transform:scale(1);opacity:1}}
@@ -149,11 +149,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 }
 .blur-pop .bht button:active{background:rgba(255,255,255,.16)}
 #bAdd svg{width:18px;height:18px}
-.bottom-bar.idle{opacity:.18}
-.bottom-bar.idle:hover,.bottom-bar.idle:focus{opacity:1}
-/* 全屏时底部工具条跟控制条一起隐现：不点不出现，点了 4 秒后自己收 */
-body.fs-web .bottom-bar{opacity:0;pointer-events:none;transition:opacity .25s}
-body.fs-web.fs-ui .bottom-bar{opacity:1;pointer-events:auto}
+/* 主工具条：4 秒无操作就整条渐隐（任何模式、任何窗口都一样），点一下画面再出来 */
+.bottom-bar.idle{opacity:0;pointer-events:none}
+.bottom-bar.idle:hover,.bottom-bar.idle:focus{opacity:1;pointer-events:auto}
 
 .modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:flex-end;justify-content:center}
 .modal-mask.show{display:flex}
@@ -1138,19 +1136,16 @@ function bindThemeControls() {
   $('#bBlur').onclick = e => {
     e.stopPropagation();
     const pop = $('#blurPop');
-    const on = !pop.classList.contains('show');
-    pop.classList.toggle('show', on);
-    $('#bBlur').classList.toggle('on', on);
+    pop.classList.toggle('show', !pop.classList.contains('show'));
   };
   $('#blurRange').oninput = e => applyBlur(e.target.value);
   $('#blurReset').onclick = () => applyBlur(BLUR_DEF);
-  $('#blurDone').onclick = () => { $('#blurPop').classList.remove('show'); $('#bBlur').classList.remove('on'); };
+  $('#blurDone').onclick = () => { $('#blurPop').classList.remove('show'); };
   document.addEventListener('pointerdown', e => {
     const pop = $('#blurPop');
     if (!pop || !pop.classList.contains('show')) return;
     if (e.target.closest('#blurPop, #bBlur')) return;
     pop.classList.remove('show');
-    $('#bBlur').classList.remove('on');
   }, true);
 }
 
@@ -1456,6 +1451,15 @@ function fsAudioUnlock() {
 function refreshGlobalMuteIcon() {
   const btn = $('#bMute');
   if (!btn) return;
+  /* 主次模式下按钮管的是主窗，图标也跟主窗走 */
+  const mm = window.__mmCtl;
+  if (mm && mm.active()) {
+    const muted = mm.isMuted();
+    btn.innerHTML = muted ? ICON.mute : ICON.volume;
+    btn.classList.toggle('off', muted);
+    btn.classList.toggle('on', !muted);
+    return;
+  }
   const list = state.slots.filter(s => s.media);
   const allMuted = list.length > 0 && list.every(s => computeMute(s));
   btn.innerHTML = allMuted ? ICON.mute : ICON.volume;
@@ -2954,6 +2958,9 @@ document.addEventListener('ended', e => {
   s._fsStep(1, true);
 }, true);
 $('#bPlay').onclick = async () => {
+  /* 主次模式：只主窗一路有控制权，按钮控制主窗，不动网格槽位 */
+  const mm = window.__mmCtl;
+  if (mm && mm.active() && mm.play()) { refreshWakeLock(); return; }
   const list = state.slots.filter(s => s.media);
   if (!list.length) { toast('还没有加载任何视频'); return; }
   const res = await Promise.allSettled(list.map(s => {
@@ -2965,10 +2972,14 @@ $('#bPlay').onclick = async () => {
   refreshWakeLock();
 };
 $('#bPause').onclick = () => {
+  const mm = window.__mmCtl;
+  if (mm && mm.active() && mm.pause()) { refreshWakeLock(); return; }
   state.slots.forEach(s => { if (s.media) s.media.pause(); });
   refreshWakeLock();
 };
 $('#bMute').onclick = () => {
+  const mm = window.__mmCtl;
+  if (mm && mm.active() && mm.toggleMute()) { refreshGlobalMuteIcon(); return; }
   const list = state.slots.filter(s => s.media);
   const allMuted = list.length > 0 && list.every(s => computeMute(s));
   if (allMuted) {
@@ -4312,6 +4323,40 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     },
     exit() { exitImmersive(); }
   };
+
+  /* 主次模式下，底部工具条的 播放/暂停/声音 要控制「主窗」那一路，而不是网格槽位 */
+  window.__mmCtl = {
+    active() { return root.classList.contains('show'); },
+    main() { return mainSlot; },
+    play() {
+      const s = mainSlot;
+      if (!s || !s.media) return false;
+      try { if (s.media.ended) s.media.currentTime = 0; } catch (e) {}
+      const p = s.media.play();
+      if (p && p.catch) p.catch(() => {});
+      return true;
+    },
+    pause() {
+      const s = mainSlot;
+      if (s && s.media) s.media.pause();
+      return !!s;
+    },
+    isMuted() {
+      const s = mainSlot;
+      if (!s || !s.media) return true;
+      return s.media.muted || !(s.media.volume > 0);
+    },
+    toggleMute() {
+      const s = mainSlot;
+      if (!s || !s.media) return false;
+      const wasMuted = this.isMuted();
+      s.muted = !wasMuted;
+      s.volume = wasMuted ? 1 : 0;
+      syncAudio(s);
+      try { refreshGlobalMuteIcon(); } catch (e) {}
+      return true;
+    }
+  };
   /* ===== [IFS-MODE-END] ===== */
 
   mainWrap.addEventListener('dblclick', openSetting);
@@ -4324,15 +4369,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   const bar = document.getElementById('bottomBar');
   if (!bar) return;
 
-  /* 每个按钮都补一个小圆点 + 按下点亮反馈（主次播放按钮原来就有，这里统一补齐） */
+  /* 只给 播放 / 暂停 / 声音 / 主次 / 全屏 / 推送 这六个按钮补小圆点，其余按钮不要反馈 */
+  const FB_IDS = ['bPlay', 'bPause', 'bMute', 'bMode', 'bFull', 'bClip'];
   function ensureDot(btn) {
-    if (!btn || btn.querySelector('.mode-dot')) return;
+    if (!btn || !FB_IDS.includes(btn.id)) return;
+    if (btn.querySelector('.mode-dot')) return;
     const d = document.createElement('span');
     d.className = 'mode-dot';
     btn.appendChild(d);
   }
   function initDots() {
-    bar.querySelectorAll('.icon-btn').forEach(ensureDot);
+    FB_IDS.forEach(id => ensureDot(document.getElementById(id)));
   }
   window.__ensureBarDot = ensureDot;
   initDots();
@@ -4344,7 +4391,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   }).observe(bar, { childList: true, subtree: true });
 
   function flash(btn) {
-    if (!btn) return;
+    if (!btn || !FB_IDS.includes(btn.id)) return;
     ensureDot(btn);
     btn.classList.remove('tap');
     /* 强制重排，让动画每次都重新播一遍 */
@@ -4353,15 +4400,15 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     clearTimeout(btn.__tapT);
     btn.__tapT = setTimeout(() => btn.classList.remove('tap'), 480);
   }
-  /* 状态型按钮自己管 .on（主次、全屏、静音、模糊、面板打开中），其余按下就闪一下圆点 */
+  /* 状态型按钮自己管 .on（主次、全屏、静音、模糊、面板打开中），这里只管按下的那一闪 */
   bar.addEventListener('pointerdown', e => {
     const b = e.target.closest('.icon-btn');
-    if (b) flash(b);
+    if (b && FB_IDS.includes(b.id)) flash(b);
   }, true);
   bar.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const b = e.target.closest('.icon-btn');
-    if (b) flash(b);
+    if (b && FB_IDS.includes(b.id)) flash(b);
   }, true);
   window.__barFlash = id => flash(document.getElementById(id));
 
@@ -4371,11 +4418,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   function wake() {
     bar.classList.remove('idle');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => bar.classList.add('idle'), 10000);
+    idleTimer = setTimeout(() => bar.classList.add('idle'), 4000);
   }
   bar.addEventListener('pointerdown', wake);
   bar.addEventListener('click', wake);
   bar.addEventListener('pointermove', wake);
+  /* 任何模式、任何窗口都一样：点一下画面工具条就出来，4 秒不动自己渐隐 */
+  document.addEventListener('pointerdown', wake, true);
+  document.addEventListener('touchstart', wake, { capture: true, passive: true });
   wake();
 
   bar.addEventListener('pointerdown', e => {
