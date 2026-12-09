@@ -2,7 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
 <title>分屏播放器</title>
 <style>
 :root{
@@ -20,8 +24,13 @@
 }
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;touch-action:manipulation;}
+/* 撑满可视区：iOS 用 -webkit-fill-available 兜底，安卓/新版用 dvh，避免地址栏收起后底部留白 */
+html{height:-webkit-fill-available}
+body{height:100vh;height:100dvh;height:-webkit-fill-available}
 
-.stage{display:grid;height:100%;padding:var(--gap) var(--gap) 84px;gap:var(--gap)}
+/* 播放画布贴边：只保留安全区（刘海 / 底部小黑条），不再预留工具栏那 84px —— 工具栏是悬浮层 */
+.stage{display:grid;height:100%;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);gap:var(--gap)}
+body.fs-web .stage{padding:0;gap:0}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;inset:0;z-index:70;width:100%;height:100%;border:none;background:#000}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
@@ -41,8 +50,18 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 .icon-btn.on .mode-dot{display:block;}
 
 .screen{position:relative;flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:manipulation;}
-.screen video{width:100%;height:100%;object-fit:contain;background:#000;-webkit-user-select:none;user-select:none;}
+.screen video{width:100%;height:100%;object-fit:contain;background:#000;-webkit-user-select:none;user-select:none;position:relative;z-index:1;}
 .screen audio{display:none}
+/* 比例填不满时的背景：把当前画面缩到 64px 宽画进 canvas，再用 CSS 放大模糊铺底，比再开一路视频省得多 */
+.screen .bg-fill{
+  position:absolute;inset:-6%;width:112%;height:112%;z-index:0;
+  display:block;pointer-events:none;opacity:0;transition:opacity .35s;
+  filter:blur(26px) saturate(1.25) brightness(.62);
+  transform:scale(1.02);
+}
+.screen .bg-fill.on{opacity:.92}
+/* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
+.screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
@@ -93,7 +112,7 @@ input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#333
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:none}
 
 .bottom-bar{
-  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:60;
+  position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:60;
   display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--panel);border-radius:999px;
   width:max-content;max-width:272px;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
@@ -120,7 +139,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .modal .row.cancel-row{margin-bottom:0;margin-top:12px}
 .modal .opt-ghost{background:var(--panel-3);color:#bbb}
 
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(0,0,0,.85);padding:10px 16px;border-radius:10px;font-size:13px;z-index:200;display:none;max-width:80vw;white-space:normal;text-align:center;line-height:1.5}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom, 0px) + 92px);transform:translateX(-50%);background:rgba(0,0,0,.85);padding:10px 16px;border-radius:10px;font-size:13px;z-index:200;display:none;max-width:80vw;white-space:normal;text-align:center;line-height:1.5}
 
 .layout-mask{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:flex-end;justify-content:center}
 .layout-mask.show{display:flex}
@@ -202,9 +221,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .theme-close-row button{width:100%;padding:14px;background:var(--panel-2);border:none;border-radius:var(--radius);color:var(--text);font-size:15px;cursor:pointer;}
 
 /* ==================== 主次播放模式（复刻蓝本 standalone 交互） ==================== */
-#mmRoot{position:fixed;inset:0;z-index:55;background:#000;display:none;flex-direction:column}
+#mmRoot{position:fixed;inset:0;z-index:55;background:#000;display:none;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #mmRoot.show{display:flex}
-#mmStage{flex:1;display:flex;min-height:0;min-width:0;gap:5px;padding:5px}
+#mmStage{flex:1;display:flex;min-height:0;min-width:0;gap:3px;padding:2px}
 
 /* 主画面 */
 #mmMainWrap{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;background:#000;position:relative}
@@ -465,6 +484,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
     <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>
   </button>
 
+  <button class="icon-btn" id="bFull" title="全屏">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm16 0h-2V6h-3V4h5v5zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-5v-2h3z"/></svg>
+  </button>
   <button class="icon-btn" id="bClose" title="删除当前路">
     <svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5h14v14zM7.41 6L6 7.41 10.59 12 6 16.59 7.41 18 12 13.41 16.59 18 18 16.59 13.41 12 18 7.41 16.59 6 12 10.59z"/></svg>
   </button>
@@ -1496,6 +1518,7 @@ const SLOT_TPL = `
   <button class="icon-btn act-more" title="更多">${ICON.more}</button>
 </div>
 <div class="screen">
+  <canvas class="bg-fill" aria-hidden="true"></canvas>
   <div class="title-bar"><span class="t-badge"></span><span class="t-name"></span></div>
   <div class="placeholder"><div class="plus">+</div></div>
   <div class="audio-card"><img class="cover" alt=""><div class="name"></div></div>
@@ -1552,7 +1575,7 @@ class Slot {
     /* 窗口尺寸一变（转手机、换布局、进主次模式）就重算旋转后的尺寸，
        以前只在按旋转那一下算一次，之后 px 尺寸就僵在那里，画面缩成一小块 */
     if (window.ResizeObserver) {
-      this._ro = new ResizeObserver(() => this.fitRotated());
+      this._ro = new ResizeObserver(() => { this.fitRotated(); this._syncBg(); });
       this._ro.observe(this.screen);
     }
     this._bindUi();
@@ -1564,6 +1587,8 @@ class Slot {
   _cache() {
     const q = s => this.el.querySelector(s);
     this.screen = q('.screen');
+    this.bgFill = q('.bg-fill');
+    this.bgCtx = this.bgFill ? this.bgFill.getContext('2d') : null;
     this.titleEl = q('.t-name');
     this.titleBadge = q('.t-badge');
     this.placeholder = q('.placeholder');
@@ -1718,14 +1743,16 @@ class Slot {
         this.tDur.textContent = fmt(m.duration);
         this.progress.max = isFinite(m.duration) ? m.duration : 0;
         this._detectAudio();
+        this._syncBg();
       },
       timeupdate: () => {
         if (this._seeking) return;
         if (!isFinite(m.duration)) return;
         this.tCur.textContent = fmt(m.currentTime);
         this.progress.value = m.currentTime;
+        this._tickBg();
       },
-      play: () => { this._syncRate(); this.setPlayIcon(false); refreshWakeLock(); },
+      play: () => { this._syncRate(); this.setPlayIcon(false); refreshWakeLock(); this._syncBg(); },
       pause: () => { this.setPlayIcon(true); refreshWakeLock(); },
       ended: () => { this.setPlayIcon(true); refreshWakeLock(); },
       error: () => {
@@ -1760,6 +1787,49 @@ class Slot {
     }, 260);
   }
 
+  /* ===== 背景填充：比例填不满时用当前画面放大模糊铺底，取不到帧就用深色 ===== */
+  _bgNeeded() {
+    const m = this.media;
+    if (!m) return false;
+    const vw = m.videoWidth || 0, vh = m.videoHeight || 0;
+    if (!vw || !vh) return true;          /* 还没元数据：先铺深色，别留白 */
+    const r = this.screen.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    return Math.abs((vw / vh) - (r.width / r.height)) > 0.02;
+  }
+
+  _paintBg() {
+    const c = this.bgFill, g = this.bgCtx, m = this.media;
+    if (!c || !g || !m) return false;
+    try {
+      if (!m.videoWidth || !m.videoHeight) return false;
+      if (m.readyState < 2) return false;
+      const w = 64, h = Math.max(8, Math.round(64 * (m.videoHeight / m.videoWidth)));
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      g.drawImage(m, 0, 0, w, h);
+      return true;
+    } catch (e) {
+      /* 取帧失败（跨域污染、解码异常）：交给深色兜底 */
+      return false;
+    }
+  }
+
+  _syncBg() {
+    const c = this.bgFill;
+    if (!c) return;
+    const on = !!(this.media && !this.isAudio && !this.fitCover && this._bgNeeded());
+    if (!on) { c.classList.remove('on', 'dead'); return; }
+    const ok = this._paintBg();
+    c.classList.toggle('dead', !ok);
+    c.classList.add('on');
+    this._bgAt = Date.now();
+  }
+
+  _tickBg() {
+    if (this._bgAt && Date.now() - this._bgAt < 480) return;
+    this._syncBg();
+  }
+
   _syncRate() {
     if (!this.media) return;
     const target = CONFIG.SPEEDS[this.speedIdx];
@@ -1783,9 +1853,11 @@ class Slot {
       this.audioCard.style.display = this.isAudio ? 'flex' : 'none';
       this.audioName.textContent = this.name || '';
       this._syncCover();
+      this._syncBg();
     } else {
       this.placeholder.style.display = 'flex';
       this.audioCard.style.display = 'none';
+      if (this.bgFill) this.bgFill.classList.remove('on', 'dead');
     }
     this.screen.classList.remove('rot90', 'rot180', 'rot270');
     if (this.rotation === 90) this.screen.classList.add('rot90');
@@ -2496,6 +2568,55 @@ $('#bClose').onclick = () => {
   toast('已删除当前路');
 };
 $('#bLayout').onclick = openLayout;
+
+/* ===== 网页全屏：进入后浏览器地址栏自动隐藏，画面铺满整块屏幕 ===== */
+function fsDoc() { return document; }
+function fsEl() {
+  const d = fsDoc();
+  return d.fullscreenElement || d.webkitFullscreenElement || d.msFullscreenElement || null;
+}
+function fsSupported() {
+  const el = document.documentElement;
+  return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.msRequestFullscreen);
+}
+async function toggleWebFullscreen() {
+  const d = fsDoc();
+  if (fsEl()) {
+    const exit = d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen;
+    try { if (exit) await exit.call(d); } catch (e) {}
+    return;
+  }
+  if (!fsSupported()) {
+    /* iOS Safari 没有网页全屏 API：退一步用当前槽位的系统全屏播放器，同样能铺满屏幕 */
+    const s = (state.slots || []).find(x => x.media && x.el.style.display !== 'none') || (state.slots || []).find(x => x.media);
+    const v = s && s.media;
+    if (v && typeof v.webkitEnterFullscreen === 'function') {
+      try { v.webkitEnterFullscreen(); return; } catch (e) {}
+    }
+    toast('当前浏览器不支持网页全屏，可用系统手势或播放器自带的全屏');
+    return;
+  }
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen || el.msRequestFullscreen;
+  try {
+    await req.call(el, { navigationUI: 'hide' });
+  } catch (e) {
+    toast('全屏被浏览器拒绝，请再点一次');
+  }
+}
+function syncFsClass() {
+  const on = !!fsEl();
+  document.body.classList.toggle('fs-web', on);
+  const b = $('#bFull');
+  if (b) { b.title = on ? '退出全屏' : '全屏'; b.classList.toggle('on', on); }
+  /* 全屏切换后容器尺寸变了，重排旋转尺寸和背景 */
+  setTimeout(() => {
+    (state.slots || []).forEach(s => { try { s.fitRotated(); s._syncBg(); } catch (e) {} });
+  }, 180);
+}
+document.addEventListener('fullscreenchange', syncFsClass);
+document.addEventListener('webkitfullscreenchange', syncFsClass);
+if ($('#bFull')) $('#bFull').onclick = toggleWebFullscreen;
 $('#bPlay').onclick = async () => {
   const list = state.slots.filter(s => s.media);
   if (!list.length) { toast('还没有加载任何视频'); return; }
