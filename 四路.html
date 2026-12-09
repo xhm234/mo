@@ -302,6 +302,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .mm-card.is-audio>video,.mm-card.is-audio>audio{display:none}
 .mm-card .cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#151517;display:none}
 .mm-card.is-audio .cv{display:block}
+/* 本地 m3u8 候选：这一路要靠 hls.js 才能解码，候选里先不放画面，只给个占位底，切到主窗再真正拉流 */
+.mm-card.is-hls{background:radial-gradient(circle at 50% 45%,#26262b,#141416 70%)}
+.mm-card.is-hls>video{visibility:hidden}
 #mmStage.por-right .mm-card,#mmStage.por-left .mm-card,#mmStage.lan-left .mm-card,#mmStage.lan-right .mm-card{width:100%;height:auto}
 #mmStage.por-top .mm-card,#mmStage.por-bottom .mm-card,#mmStage.lan-top .mm-card,#mmStage.lan-bottom .mm-card{height:100%;width:auto}
 .mm-card video{width:100%;height:100%;object-fit:cover;playsinline;background:#000;border-radius:6px}
@@ -2323,6 +2326,7 @@ class Slot {
     this.isAudio = file ? CONFIG.AUDIO_RE.test(file.name) : (hlsUrl ? false : CONFIG.AUDIO_RE.test(url));
     this.srcUrl = '';
     this.objUrl = null;
+    this._hlsUrl = hlsUrl || '';
 
     const media = document.createElement(this.isAudio ? 'audio' : 'video');
     media.playsInline = true;
@@ -3906,8 +3910,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     const ki = mmKeeplist.indexOf(slot);
     if (ki >= 0) mmKeeplist.splice(ki, 1);
     const m = slot.media;
-    const keep = { url: slot.srcUrl || slot.objUrl || m.currentSrc || '', title: slot.titleOverride || slot.name };
-    if (keep.url) slot._pendingOpts = keep;
+    /* 本地 HLS 的源不是 http 地址：srcUrl 是空的，必须把清单和 blob 一起带出去，
+       否则切走再切回来会被当成"没有源"直接空着 */
+    const keep = slot._hlsUrl
+      ? { hlsUrl: slot._hlsUrl, localBlobs: (slot._localBlobs || []).slice(), title: slot.titleOverride || slot.name }
+      : { url: slot.srcUrl || slot.objUrl || m.currentSrc || '', title: slot.titleOverride || slot.name };
+    /* blob 句柄移交出去：卸媒体时的清理会把它们回收掉，那就真的放不了了 */
+    if (slot._hlsUrl) slot._localBlobs = [];
+    if (keep.hlsUrl || keep.url) slot._pendingOpts = keep;
     detachEnded(slot);
     try { m.pause(); } catch (e) {}
     if (slot.hls) { try { slot.hls.destroy(); } catch (e) {} slot.hls = null; }
@@ -4077,7 +4087,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         window.__audioCover(v.src, function (src) { if (src) cv.src = src; });
       }
     }
-    vid.src = v.src;
+    /* 本地 m3u8 候选：清单是 blob:，Chromium 不能原生放，别硬塞 src 装成能播；
+       iOS Safari 支持原生 HLS 就照常出画面，其余平台只留一张占位卡，切到主窗才真正解码 */
+    if (v.hlsUrl && !(vid.canPlayType && vid.canPlayType('application/vnd.apple.mpegurl'))) {
+      card.className += ' is-hls';
+    } else {
+      vid.src = v.hlsUrl || v.src;
+    }
     vid.muted = true;
     vid.playsInline = true;
     vid.setAttribute('playsinline', '');
@@ -4350,14 +4366,22 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       const slot = makeMmSlot({ url, title: name }, true);
       mmState.videos.push({ slot, own: false, shared: true, objUrl: null, file: null, name, src: url });
     });
-    if (skipped) toast(skipped + ' 路本地文件无法同步到主次，请用链接方式添加');
+    if (skipped) toast(skipped + ' 路本地文件没带进主次：在主次「添加 → 本地文件」里把清单和分片再选一次即可');
   }
 
   /* ---------- 添加（复用四路弹窗：本地多选 / 网络 mp4·m3u8·mp3），主次独立槽位，不限数量 ---------- */
   function addItem(opts) {
     opts = opts || {};
-    let src, name, objUrl = null, file = null;
-    if (opts.file) {
+    let src, name, objUrl = null, file = null, localBlobs = null, hlsUrl = '';
+    if (opts.hlsUrl) {
+      /* 本地 m3u8：清单和分片已经在 buildLocalHls 里换成 blob 地址，主次槽位直接用，
+         和网格模式走同一条 hls.js / 原生 HLS 路径 */
+      hlsUrl = opts.hlsUrl;
+      src = '';
+      name = opts.title || '本地 HLS';
+      localBlobs = (opts.localBlobs || []).slice();
+      objUrl = hlsUrl;
+    } else if (opts.file) {
       objUrl = URL.createObjectURL(opts.file);
       src = objUrl;
       name = opts.file.name.replace(/\.[^.]+$/, '');
@@ -4366,8 +4390,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       if (!safeUrl(opts.url)) { toast('仅支持 http/https 链接'); return; }
       src = opts.url; name = opts.title || opts.url;
     }
-    const slot = makeMmSlot({ url: src, title: name }, false);
-    const item = { slot, own: true, shared: false, objUrl, file, name, src };
+    const slotOpts = hlsUrl ? { hlsUrl: hlsUrl, localBlobs: localBlobs, title: name } : { url: src, title: name };
+    const slot = makeMmSlot(slotOpts, false);
+    const item = { slot, own: true, shared: false, objUrl, file, name, src, hlsUrl: hlsUrl, localBlobs };
     mmState.videos.push(item);
     ensureTrack().appendChild(createCard(item, mmState.videos.length - 1));
     buildLoop();
@@ -6585,6 +6610,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   let segBlob = null;
   let segOpen = false;
   let seekHeld = false;
+  let armedAt = 0;          /* 按「下载清单」后进入待确认状态的时间戳 */
+  let armedTimer = 0;
 
   /* ---------- 小工具 ---------- */
   function abs(u, b) { try { return new URL(u, b || location.href).href; } catch (e) { return u; } }
@@ -6791,10 +6818,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         '<button data-act="all">' + (all ? '清空' : '全选') + '</button>' +
         '<button data-act="delsel" class="danger">删除' + (selected.size ? ' (' + selected.size + ')' : '') + '</button>';
     } else {
+      /* 下载这一步是浏览器接管的：先让用户在自家按钮上确认一次，
+         免得弹出浏览器的下载框时还得回头找是哪来的文件 */
+      const armed = Date.now() - armedAt < 12000;
       actionsEl.innerHTML =
         '<button data-act="multi">多选</button>' +
-        '<button data-act="save">复制 + 导出</button>' +
-        '<button data-act="apply" class="primary">用修剪结果播放</button>';
+        '<button data-act="save"' + (armed ? ' class="primary"' : '') + '>' + (armed ? '确认下载' : '下载清单') + '</button>' +
+        '<button data-act="apply"' + (armed ? '' : ' class="primary"') + '>用修剪结果播放</button>';
     }
   }
 
@@ -6957,7 +6987,29 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     } catch (e) { return 'edited.m3u8'; }
   }
 
-  async function saveText() {
+  /* 第一下只是举起确认牌：浏览器下载框是它自己的事，我们能做的是把"要下载"这一步
+     提前在自家按钮上说清楚，别等下载框弹出来才知道存了什么 */
+  function saveText() {
+    if (!edit) return;
+    if (!edit.items.length) { status('没有分片了，先关掉重开一次清单再弄', 'err'); return; }
+    if (Date.now() - armedAt > 12000) {
+      armedAt = Date.now();
+      clearTimeout(armedTimer);
+      armedTimer = setTimeout(function () {
+        armedAt = 0;
+        if (edit) renderActions();
+      }, 12000);
+      renderActions();
+      status('确认下载？再点一次「确认下载」 · 只存清单文本 ' + edit.items.length + ' 片，画面数据不在里面', 'dim');
+      return;
+    }
+    armedAt = 0;
+    clearTimeout(armedTimer);
+    renderActions();
+    doSave();
+  }
+
+  async function doSave() {
     if (!edit) return;
     if (!edit.items.length) { status('没有分片了，先关掉重开一次清单再弄', 'err'); return; }
     const text = buildList(edit);
@@ -6997,11 +7049,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }
 
     const parts = [];
-    if (downloaded) parts.push('已导出 ' + name + '（' + n + ' 个分片）');
+    if (downloaded) parts.push('已发起下载，等浏览器下载框确认');
     else parts.push('导出失败，可改用复制');
-    parts.push(copied ? '清单已复制到剪贴板' : '剪贴板没写进去，需要的话手动复制');
+    parts.push(copied ? '清单已复制' : '没复制进剪贴板，需要的话手动复制');
     status(parts.join('，'), downloaded ? 'ok' : 'err');
-    toast(downloaded ? '已导出 m3u8' : '导出失败');
+    toast(downloaded ? '已发起下载，请在下载框确认' : '导出失败');
   }
 
   function applyToSlot() {
@@ -7107,6 +7159,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     selected.clear(); rangeStart = -1; previewIdx = -1; activeIdx = -1;
     listEl.innerHTML = ''; actionsEl.innerHTML = ''; statusEl.textContent = '';
     seekHeld = false;
+    armedAt = 0; clearTimeout(armedTimer);
     seekEl.max = '0'; seekEl.value = '0';
     curEl.textContent = '00:00'; durEl.textContent = '00:00';
     wholeBtn.style.display = 'none';
