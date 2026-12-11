@@ -36,10 +36,22 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
    底部就会留一条黑边（顶部贴着状态栏、底部悬空）。底部安全区交给悬浮工具栏自己避让 */
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
+/* 主屏幕（standalone）里按真实屏幕高度铺满，避免 dvh 比屏幕矮导致底部留黑边 */
+html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
 .slot.drag-over{outline:3px dashed var(--accent);outline-offset:-3px;z-index:19}
+
+/* 网格里不再给每一路单独的静音入口：声音只跟"当前选中的那一路"走，
+   出声的那一格用白色描边 + 内发光标出来 */
+.slot .tool-row .act-mute{display:none}
+.slot .vol-popup{display:none!important}
+.slot.audio-on::after{
+  content:'';position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:31;
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), inset 0 0 26px rgba(255,255,255,.20);
+}
+.slot.fs.audio-on::after{display:none}
 
 .tool-row{display:none;align-items:center;gap:6px;padding:4px 8px;background:#000;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;}
 .tool-row::-webkit-scrollbar{display:none;}
@@ -1143,6 +1155,24 @@ const IS_IOS = (function () {
 })();
 if (IS_IOS) document.documentElement.classList.add('ios');
 
+/* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
+   这里按屏幕尺寸量一遍写进 --app-h，让舞台和全屏层真正铺到底 */
+(function () {
+  let standalone = false;
+  try { standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) {}
+  if (!standalone) return;
+  document.documentElement.classList.add('standalone');
+  const sync = () => {
+    const sc = window.screen || {};
+    const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
+    const h = Math.max(window.innerHeight || 0, (landscape ? sc.width : sc.height) || 0);
+    if (h > 0) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+  };
+  sync();
+  window.addEventListener('resize', sync);
+  window.addEventListener('orientationchange', () => setTimeout(sync, 300));
+})();
+
 /* 网格里是否播完接着循环：默认开，改过就记在本机（主次有自己的循环开关） */
 try { state.loop = localStorage.getItem(CONFIG.LOOP_KEY) !== '0'; } catch (e) { state.loop = true; }
 
@@ -1151,11 +1181,18 @@ try { state.loop = localStorage.getItem(CONFIG.LOOP_KEY) !== '0'; } catch (e) { 
 function setLoopAll(v) {
   state.loop = !!v;
   try { localStorage.setItem(CONFIG.LOOP_KEY, state.loop ? '1' : '0'); } catch (e) {}
-  state.slots.forEach(s => {
-    if (!s.media) return;
-    s.media.loop = (!s.isMmSlot && s.el.classList.contains('fs')) ? false : state.loop;
-  });
+  syncGridLoop();
   toast(state.loop ? '循环播放：开（播完从头再来）' : '循环播放：关（播完停在最后一帧）');
+}
+
+/* 网格里的循环：出声那一格不自己循环（它播完要轮到下一格），其余格子按开关走；
+   全屏那一路永远不许自带 loop，否则 ended 不触发，切不了下一路 */
+function syncGridLoop() {
+  (state.slots || []).forEach(s => {
+    if (!s.media || s.isMmSlot) return;
+    if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
+    s.media.loop = (state.soloSlot === s && !state.globalMuted) ? false : !!state.loop;
+  });
 }
 
 function fmt(sec) {
@@ -1588,11 +1625,14 @@ $('#cpApply').onclick = applyCustomLayout;
 /* 主次模式激活时，网格槽位一律静音；主次自己的槽位走独立音量逻辑 */
 let mmAudioActive = false;
 function computeMute(s) {
+  /* 全局静音最优先：按了工具栏那个喇叭，就是全部都不许响 */
+  if (state.globalMuted) return true;
   /* 全屏独占声音：只留全屏那一路，其它一律静音；退出全屏这个标记一清就自动恢复原状 */
-  if (state.fsAudioSlot) return s !== state.fsAudioSlot || state.globalMuted || s.muted;
+  if (state.fsAudioSlot) return s !== state.fsAudioSlot || s.muted;
   if (mmAudioActive && !s.isMmSlot) return true;
+  /* 网格里只有"当前选中的那一路"出声，其余全部静音（滑到哪路就响哪路） */
   if (state.soloSlot) return s !== state.soloSlot;
-  return state.globalMuted || s.muted;
+  return !!s.muted;
 }
 /* 进入全屏时锁声音，切路时换锁，退出时解锁（不改各槽位自己的静音设定，所以能原样还原） */
 function fsAudioLock(slot) {
@@ -1653,34 +1693,29 @@ function syncAudio(s) {
     }
   }
   if (s._updateMuteUI) s._updateMuteUI();
+  /* 出声的那一格亮白框，一眼看出声音在谁身上 */
+  if (!s.isMmSlot && s.el) s.el.classList.toggle('audio-on', !!(s.media && !s.media.muted));
 }
 /* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
    网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
    避免两路抢音轨导致其中一路卡住 / 没声音，也顺手把「每路音量」这条路堵死 */
-let _iosSoloAt = 0;
+/* 网格的声音现在统一跟着"选中那一格"走（soloSlot）。这里只做兜底：
+   没有指定出声格时补一个当前选中/第一路，保证任何时候最多只有一路带音轨，
+   也不再弹任何声音提示 */
 function iosSoloEnforce() {
-  if (!IS_IOS) return;
   if (state.fsAudioSlot) return;   /* 全屏独占优先，全屏里本来就只有一路 */
   if (mmAudioActive) return;       /* 主次模式本来就只主窗出声 */
-  if (state.globalMuted) { state.soloSlot = null; return; }
-  const live = (state.slots || []).filter(s => s.media && !s.isMmSlot && !s.muted && s.el.style.display !== 'none');
-  if (live.length <= 1) {
-    if (state.soloSlot && live.indexOf(state.soloSlot) < 0) state.soloSlot = null;
-    return;
-  }
-  const keep = (state.soloSlot && live.indexOf(state.soloSlot) >= 0)
-    ? state.soloSlot
-    : (live.find(s => s.el.classList.contains('active')) || live[live.length - 1]);
-  state.soloSlot = keep;
-  if (Date.now() - _iosSoloAt > 4000) {
-    _iosSoloAt = Date.now();
-    toast('iPhone 同时只能一路出声，已只留第' + (keep.index + 1) + '路');
-  }
+  if (state.globalMuted) return;
+  if (state.soloSlot && state.slots.indexOf(state.soloSlot) >= 0) return;
+  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot && s.el.style.display !== 'none');
+  if (!list.length) { state.soloSlot = null; return; }
+  state.soloSlot = list.find(s => s.el.classList.contains('active')) || list[0];
 }
 function syncAllAudio() {
   iosSoloEnforce();
   state.slots.forEach(syncAudio);
   refreshGlobalMuteIcon();
+  syncGridLoop();
 }
 function toggleSolo(slot) {
   state.soloSlot = state.soloSlot === slot ? null : slot;
@@ -1702,6 +1737,13 @@ function activateSlot(slot) {
   state.activeSlot = slot;
   state.lastSlot = slot;
   showCtrl(slot);
+  /* 声音跟着选中走：网格里只有被选中的这一路出声，切过去就把声卡一起带过去 */
+  if (!slot.isMmSlot && state.slots.indexOf(slot) >= 0 && !state.globalMuted && state.soloSlot !== slot) {
+    state.soloSlot = slot;
+    if (!(slot.volume > 0)) slot.volume = 1;
+    slot.muted = false;
+    syncAllAudio();
+  }
 }
 function refreshCloseBtn() {
   const btn = $('#bClose');
@@ -1775,7 +1817,7 @@ function openMore(slot) {
     { icon: ICON.main, label: isMain ? '退出主窗' : '主窗口', on: isMain, cb: () => { toggleMain(slot); closeMore(); } },
     { icon: ICON.full, label: '全屏', cb: () => { if (window.__mmImmersive && window.__mmImmersive.tryEnter(slot)) { closeMore(); return; } slot.enterFullscreen(); closeMore(); } },
     { txt: CONFIG.SPEEDS[slot.speedIdx] + '×', label: '倍速', cb: () => { slot.cycleSpeed(); closeMore(); } },
-    { txt: '独', label: isSolo ? '取消独享' : '独享', on: isSolo, cb: () => { toggleSolo(slot); closeMore(); } },
+    ...(slot.isMmSlot ? [{ txt: '独', label: isSolo ? '取消独享' : '独享', on: isSolo, cb: () => { toggleSolo(slot); closeMore(); } }] : []),
     { icon: ICON.rotate, label: '旋转', cb: () => { slot.rotate(); closeMore(); } },
     { icon: ICON.fit, label: slot.fitCover ? '完整显示' : '铺满', on: slot.fitCover, cb: () => { slot.toggleFit(); closeMore(); } },
     { icon: ICON.snap, label: '截图', cb: () => { slot.snap(); closeMore(); } },
@@ -2443,7 +2485,7 @@ class Slot {
     media.muted = true;
     media.volume = 0;
     /* 网格窗口默认播完循环；主次候选有自己的 loop（mmState.loop），别被这里覆盖 */
-    if (!this.isMmSlot) media.loop = this.el.classList.contains('fs') ? false : !!state.loop;
+    if (!this.isMmSlot) media.loop = (this.el.classList.contains('fs') || (state.soloSlot === this && !state.globalMuted)) ? false : !!state.loop;
 
     if (hlsUrl) {
       /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址
@@ -2550,7 +2592,7 @@ class Slot {
       m.src = url;
     }
     /* 全屏里换源同样不能带 loop，否则新的这条又进入原地死循环 */
-    m.loop = this.isMmSlot ? m.loop : (this.el.classList.contains('fs') ? false : !!state.loop);
+    m.loop = this.isMmSlot ? m.loop : ((this.el.classList.contains('fs') || (state.soloSlot === this && !state.globalMuted)) ? false : !!state.loop);
     try { m.currentTime = 0; } catch (e) {}
     this._syncRate();
     if (this.audioCard) this.audioCard.style.display = isAudio ? 'flex' : 'none';
@@ -2677,6 +2719,20 @@ class Slot {
     }
   }
 
+  /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
+     物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
+  _applyFsSize() {
+    let h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    if (standalone) {
+      const sc = window.screen || {};
+      const landscape = window.innerWidth > window.innerHeight;
+      const sh = landscape ? (sc.width || 0) : (sc.height || 0);
+      if (sh > h) h = sh;
+    }
+    if (h > 0) this.el.style.height = Math.round(h) + 'px';
+  }
+
   enterFullscreen() {
     if (this.el.classList.contains('fs')) { this.exitFullscreen(); return; }
     /* 主次槽位不进网格的选中状态，避免全屏一次把网格的"当前路"改掉 */
@@ -2691,6 +2747,7 @@ class Slot {
     /* 全屏里靠 ended 事件换下一路，元素自身 loop 必须先关掉，
        否则一直原地循环、ended 根本不触发（这就是"全屏只重复这一条"的原因） */
     if (!this.isMmSlot && this.media) this.media.loop = false;
+    this._applyFsSize();
     /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
        槽位只用 .fs 铺满可视区 —— 安卓 Chrome / 桌面能隐藏地址栏，iOS 自动退化为纯 CSS 铺满 */
     const target = document.documentElement;
@@ -2714,6 +2771,7 @@ class Slot {
 
   exitFullscreen() {
     this.el.classList.remove('fs');
+    this.el.style.height = '';
     /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     this._fsReal = false;
@@ -2750,6 +2808,14 @@ class Slot {
       if (dy >= 100 && dy > Math.abs(dx) * 2) { this.exitFullscreen(); toast('已退出全屏'); }
     }, true);
     el.addEventListener('pointercancel', () => { g = null; }, true);
+    /* 横竖屏切换、地址栏收放后重新按真实屏幕算一次高度 */
+    window.addEventListener('resize', () => {
+      if (el.classList.contains('fs')) this._applyFsSize();
+    });
+    window.addEventListener('orientationchange', () => {
+      if (!el.classList.contains('fs')) return;
+      setTimeout(() => { if (el.classList.contains('fs')) this._applyFsSize(); }, 260);
+    });
     /* 键盘左右也能换路（桌面/外接键盘） */
     document.addEventListener('keydown', e => {
       if (!el.classList.contains('fs')) return;
@@ -2798,7 +2864,9 @@ class Slot {
     clearInterval(this._fsWatch);
     this._fsWatch = null;
     state.slots.forEach(s => s.el.classList.remove('active'));
+    this.el.style.height = '';
     next.el.classList.add('fs', 'active');
+    next._applyFsSize();
     /* loop 标记跟着 .fs 走：搬走的那路恢复网格循环，新全屏的那路关掉自身 loop 才能触发 ended */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     if (!next.isMmSlot && next.media) next.media.loop = false;
@@ -3391,7 +3459,7 @@ function syncFsClass() {
   if (!realFs) {
     (state.slots || []).forEach(s => {
       if (s._fsReal) {
-        s._fsReal = false; s.el.classList.remove('fs');
+        s._fsReal = false; s.el.classList.remove('fs'); s.el.style.height = '';
         /* 被系统手势收掉全屏，循环也要还给这一路 */
         if (!s.isMmSlot && s.media) s.media.loop = !!state.loop;
       }
@@ -3418,14 +3486,39 @@ document.addEventListener('fullscreenchange', syncFsClass);
 document.addEventListener('webkitfullscreenchange', syncFsClass);
 if ($('#bFull')) $('#bFull').onclick = toggleWebFullscreen;
 
-/* 全屏里自动连播：这一路播完自动切下一路，最后一路播完回到第一路（单路则原地重播） */
+/* 播完自动连播：
+   全屏里 → 切下一路（声音跟着 .fs 走，最后一路回绕，单路原地重播）
+   网格里 → 出声的那一格播完，声音和选中一起轮到下一格，绕圈继续 */
 document.addEventListener('ended', e => {
-  const host = document.querySelector('.slot.fs');
-  if (!host) return;
   const s = (state.slots || []).find(x => x.media === e.target);
-  if (!s || s.el !== host) return;
-  s._fsStep(1, true);
+  if (!s || s.isMmSlot) return;
+  const host = document.querySelector('.slot.fs');
+  if (host) {
+    if (s.el !== host) return;
+    s._fsStep(1, true);
+    return;
+  }
+  /* 只有"正在出声"的那一格才触发轮换，其它格子该怎么循环怎么循环 */
+  if (state.soloSlot !== s || state.globalMuted) return;
+  gridNext(s);
 }, true);
+
+/* 网格轮换：把选中和声音交给下一格并让它开始播 */
+function gridNext(from) {
+  const list = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
+  if (!list.length) return;
+  if (list.length <= 1) { from._fsPlay(); return; }
+  const i = list.indexOf(from);
+  const next = list[(i + 1) % list.length];
+  if (!next || !next.media) return;
+  activateSlot(next);
+  try {
+    if (next.media.ended || next.media.currentTime >= (next.media.duration || 1e9) - 0.05) next.media.currentTime = 0;
+  } catch (e) {}
+  const p = next.media.play();
+  if (p && p.catch) p.catch(() => {});
+  refreshWakeLock();
+}
 $('#bPlay').onclick = async () => {
   /* 主次模式：只主窗一路有控制权，按钮控制主窗，不动网格槽位 */
   const mm = window.__mmCtl;
@@ -3453,7 +3546,9 @@ $('#bMute').onclick = () => {
   const allMuted = list.length > 0 && list.every(s => computeMute(s));
   if (allMuted) {
     state.globalMuted = false;
-    state.soloSlot = null;
+    /* 解除全部静音时，声音落回"当前选中那一格" */
+    const act = state.activeSlot && list.indexOf(state.activeSlot) >= 0 ? state.activeSlot : list[0];
+    state.soloSlot = act || null;
     list.forEach(s => { s.muted = false; s.volume = s.volume > 0 ? s.volume : 1; });
   } else state.globalMuted = true;
   syncAllAudio();
