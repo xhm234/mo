@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0355">
+<meta name="apple-mobile-web-app-title" content="VP0420">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0355</title>
+<title>VP0420</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -51,6 +51,9 @@ html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.95);
 }
 .slot.fs.audio-on::after{display:none}
+/* 交棒后这一格还没接上声音：右上角给个可点的小喇叭，点它就在手势里开声 */
+.slot.need-tap::before{content:'🔈';position:absolute;right:6px;top:6px;z-index:6;font-size:11px;line-height:1;
+  background:rgba(0,0,0,.6);border-radius:7px;padding:3px 4px;pointer-events:none;opacity:.95}
 
 .tool-row{display:none;align-items:center;gap:6px;padding:4px 8px;background:#000;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;}
 .tool-row::-webkit-scrollbar{display:none;}
@@ -1146,7 +1149,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 03:55';
+const APP_BUILD = '2026-12-12 04:20';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1843,6 +1846,21 @@ function gridStateText() {
   return '循环 ' + (state.loop ? '开' : '关') + ' · 网格 ' + parts.join(' | ');
 }
 
+/* 底部标尺：从屏幕最底往上铺 59pt 的彩色条纹，看得到就说明这块能画，看不到就是被裁了 */
+function showRuler() {
+  let d = document.getElementById('rulerBar');
+  if (!d) {
+    d = document.createElement('div');
+    d.id = 'rulerBar';
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:59px;z-index:99999;pointer-events:none;' +
+      'background:repeating-linear-gradient(45deg,#ff0080 0 10px,#00e5ff 10px 20px);opacity:.92;';
+    document.body.appendChild(d);
+  }
+  d.style.display = 'block';
+  clearTimeout(d._t);
+  d._t = setTimeout(() => { d.style.display = 'none'; }, 12000);
+}
+
 /* 一排诊断数据：排查"加到主屏幕后底部留白"这类只出现在真机上的问题 */
 function screenInfoText() {
   const vv = window.visualViewport;
@@ -1903,7 +1921,7 @@ function openMore(slot) {
     { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
-    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 20000); } },
+    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 20000); showRuler(); } },
     { txt: '⟳', label: '强制刷新', cb: () => { closeMore(); hardReload(); } },
   ];
 
@@ -3649,6 +3667,33 @@ document.addEventListener('timeupdate', e => {
   gridNext(s);
 }, true);
 
+/* 手势开声：在用户的点击里解除静音，iPhone 只认这种 */
+function soloAudioNow(slot) {
+  if (!slot || !slot.media) return;
+  slot.el.classList.remove('need-tap');
+  state.globalMuted = false;
+  state.soloSlot = slot;
+  slot.muted = false;
+  if (!(slot.volume > 0)) slot.volume = 1;
+  slot.media.muted = false;
+  if (slot.media.paused) {
+    if (slot.media.ended) { try { slot.media.currentTime = 0; } catch (e) {} }
+    const p = slot.media.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  syncAllAudio();
+  refreshGlobalMuteIcon();
+  slot._rotAt = Date.now();
+  showCtrl(slot);
+}
+document.addEventListener('click', e => {
+  const el = e.target && e.target.closest ? e.target.closest('.slot.need-tap') : null;
+  if (!el) return;
+  const s = (state.slots || []).find(x => x.el === el);
+  if (!s || s.isMmSlot) return;
+  soloAudioNow(s);
+}, true);
+
 /* 播这一路：如果它停在结尾（轮播留下的停止状态），先回 0 再播。
    否则 play() 会立刻再触发一次 ended，表现就是"点了没反应、还自己跳到下一格" */
 function safePlaySlot(s) {
@@ -3694,15 +3739,19 @@ function gridNext(from) {
   const handOver = () => {
     activateSlot(next);
     next._rotAt = Date.now();
-    /* 取消静音把系统惹毛、画面被停掉的话，退回静音继续转，至少画面别断 */
+    /* 取消静音把系统惹毛、画面被停掉的话，退回静音继续转，至少画面别断；
+       iPhone 上非手势的"解除静音"多半会被静默忽略，所以再给这一格挂个可点的小喇叭，
+       点一下就在手势里开声 */
     setTimeout(() => {
       const m = next.media;
-      if (m && m.paused && !m.ended) {
+      if (!m) return;
+      if (m.paused && !m.ended) {
         next._muteBack = (next._muteBack || 0) + 1;
         m.muted = true;
         const q = m.play();
         if (q && q.catch) q.catch(() => {});
       }
+      next.el.classList.add('need-tap');
     }, 450);
   };
   if (boot && boot.then) boot.then(handOver).catch(handOver);
@@ -7846,7 +7895,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0355 · 构建 03:55</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0420 · 构建 04:20</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
