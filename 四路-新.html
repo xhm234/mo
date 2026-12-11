@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0705">
+<meta name="apple-mobile-web-app-title" content="VP0740">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0705</title>
+<title>VP0740</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -90,6 +90,10 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
+/* 全屏里默认就是"铺满"：容器已经到 852 了，留黑只因视频按原始比例完整显示。
+   竖屏视频塞进 393x852 只占 699 高，上下各空 76.7pt，看上去就是"下面没填满" */
+.slot.fs .screen video{object-fit:cover}
+.slot.fs .screen.no-cover video{object-fit:contain}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
 .screen.rot270 video{transform:rotate(270deg)}
@@ -1150,7 +1154,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 07:05';
+const APP_BUILD = '2026-12-12 07:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2830,6 +2834,8 @@ class Slot {
   toggleFit() {
     this.fitCover = !this.fitCover;
     this.screen.classList.toggle('cover', this.fitCover);
+    /* no-cover 只在用户明确选择"完整显示"时加，全屏默认走 CSS 的铺满 */
+    this.screen.classList.toggle('no-cover', !this.fitCover);
     this.fitRotated();
     toast(this.fitCover ? '铺满画面（可能裁切）' : '完整显示（留黑边）');
   }
@@ -2950,6 +2956,7 @@ class Slot {
     if (this._fsFitPrev === undefined) this._fsFitPrev = this.fitCover;
     this.fitCover = true;
     this.screen.classList.add('cover');
+    this.screen.classList.remove('no-cover');
     this.fitRotated();
   }
 
@@ -2959,6 +2966,7 @@ class Slot {
     if (this._fsFitPrev !== undefined) {
       this.fitCover = !!this._fsFitPrev;
       this.screen.classList.toggle('cover', this.fitCover);
+      this.screen.classList.toggle('no-cover', !this.fitCover);
       this._fsFitPrev = undefined;
       this.fitRotated();
     }
@@ -7979,7 +7987,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">VP0705 · 构建 07:05</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">VP0740 · 构建 07:40</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
