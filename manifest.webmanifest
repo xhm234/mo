@@ -5,7 +5,7 @@
   "lang": "zh-CN",
   "start_url": "https://xhm234.github.io/mo/%E5%9B%9B%E8%B7%AF.html",
   "scope": "https://xhm234.github.io/mo/",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
@@ -22,5 +22,9 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone"
   ]
 }
