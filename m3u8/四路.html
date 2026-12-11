@@ -171,6 +171,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar .icon-btn{color:var(--text);flex:none;width:38px;height:38px}
 .bottom-bar .icon-btn svg{width:22px;height:22px}
 .bottom-bar .icon-btn.off{color:#666}
+/* 系统全屏按钮：只在已经进了自绘全屏时露出，平时不占位置 */
+#bNative{display:none}
+body.fs-web #bNative{display:inline-flex;color:#4da3ff}
 
 /* 背景模糊调节面板：从底部工具条弹出，滑杆实时生效 */
 .blur-pop{
@@ -629,6 +632,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 
   <button class="icon-btn" id="bFull" title="全屏">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm16 0h-2V6h-3V4h5v5zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-5v-2h3z"/></svg>
+  </button>
+  <button class="icon-btn" id="bNative" title="系统全屏（铺满整屏）">
+    <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3V3zm2 2v14h14V5H5zm2 2h10v10H7V7z" fill-rule="evenodd"/></svg>
   </button>
   <button class="icon-btn" id="bClose" title="删除当前路">
     <svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5h14v14zM7.41 6L6 7.41 10.59 12 6 16.59 7.41 18 12 13.41 16.59 18 18 16.59 13.41 12 18 7.41 16.59 6 12 10.59z"/></svg>
@@ -1162,7 +1168,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 00:05';
+const APP_BUILD = '2026-12-11 22:05';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3576,6 +3582,25 @@ function syncFsClass() {
 document.addEventListener('fullscreenchange', syncFsClass);
 document.addEventListener('webkitfullscreenchange', syncFsClass);
 if ($('#bFull')) $('#bFull').onclick = toggleWebFullscreen;
+
+/* 系统全屏：把当前这一路交给 iOS 自己的播放器，和「照片」里看视频同一套容器，
+   能盖住状态栏、从 0 铺到 852。代价是控件换成苹果原生的。 */
+if ($('#bNative')) $('#bNative').onclick = () => {
+  const s = fsCurrentSlot();
+  const m = s && s.media;
+  if (!m) { toast('当前这一路没有视频'); return; }
+  const fn = m.webkitEnterFullscreen || m.webkitEnterFullScreen || m.requestFullscreen;
+  if (!fn) { toast('这台设备不支持系统全屏'); return; }
+  try {
+    m.muted = false; m.volume = 1; m.playsInline = true;
+    (state.slots || []).forEach(x => { if (x !== s && x.media) x.media.muted = true; });
+    const p = m.play(); if (p && p.catch) p.catch(() => {});
+    fn.call(m);
+  } catch (e) { toast('系统全屏启动失败：' + (e && e.message || e)); }
+};
+document.addEventListener('webkitendfullscreen', () => {
+  setTimeout(() => { (state.slots || []).forEach(s => { try { s.fitRotated(); } catch (e) {} }); }, 120);
+});
 
 /* 播完自动连播：
    全屏里 → 切下一路（声音跟着 .fs 走，最后一路回绕，单路原地重播）
@@ -7736,7 +7761,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v7</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v8 系统全屏</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
