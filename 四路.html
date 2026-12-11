@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 03:30';
+const APP_BUILD = '2026-12-12 03:55';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1838,9 +1838,10 @@ function gridStateText() {
     const st = (m.ended ? '完' : (m.paused ? '停' : '播')) + (s._userPaused ? '·手动' : '');
     const kick = s._kickCount ? '·救' + s._kickCount : '';
     const fail = s._reviveFail ? '·败' + s._reviveFail : '';
-    return (i + 1) + ':' + st + ' ' + t + ' ' + who + kick + fail;
+    const mb = s._muteBack ? '·回' + s._muteBack : '';
+    return (i + 1) + ':' + st + ' ' + t + ' ' + who + kick + fail + mb;
   });
-  return '网格 ' + parts.join(' | ');
+  return '循环 ' + (state.loop ? '开' : '关') + ' · 网格 ' + parts.join(' | ');
 }
 
 /* 一排诊断数据：排查"加到主屏幕后底部留白"这类只出现在真机上的问题 */
@@ -3685,9 +3686,28 @@ function gridNext(from) {
       if (pf && pf.catch) pf.catch(() => {});
     }
   } catch (e) {}
+  /* 新的一路：先静音起步。iOS 只允许静音元素自动播放，带声音的 play() 必须来自
+     用户手势——直接带声 play 会被拒，表现就是"轮到了不播、点一下才动"。
+     静音转起来之后再把这路的声音交过去 */
+  try { next.media.muted = true; } catch (e) {}
   try { next.media.currentTime = 0; } catch (e) {}
-  next._rotAt = Date.now();
-  safePlaySlot(next);
+  const boot = next.media.play();
+  const handOver = () => {
+    activateSlot(next);
+    next._rotAt = Date.now();
+    /* 取消静音把系统惹毛、画面被停掉的话，退回静音继续转，至少画面别断 */
+    setTimeout(() => {
+      const m = next.media;
+      if (m && m.paused && !m.ended) {
+        next._muteBack = (next._muteBack || 0) + 1;
+        m.muted = true;
+        const q = m.play();
+        if (q && q.catch) q.catch(() => {});
+      }
+    }, 450);
+  };
+  if (boot && boot.then) boot.then(handOver).catch(handOver);
+  else handOver();
   refreshWakeLock();
 }
 /* 守夜人：iOS 在"某一路开始带声音播放"的瞬间会顺手把其它 video 暂停掉，
