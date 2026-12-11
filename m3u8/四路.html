@@ -1166,7 +1166,11 @@ if (IS_IOS) document.documentElement.classList.add('ios');
     const sc = window.screen || {};
     const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
     const h = Math.max(window.innerHeight || 0, (landscape ? sc.width : sc.height) || 0);
-    if (h > 0) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    if (h > 0) {
+      document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+      const st = document.getElementById('stage');
+      if (st) st.style.height = Math.round(h) + 'px';
+    }
   };
   sync();
   window.addEventListener('resize', sync);
@@ -1206,13 +1210,13 @@ function fmt(sec) {
 }
 
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, ms) {
   const t = $('#toast');
   if (!t) return;
   t.textContent = msg;
   t.style.display = 'block';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.style.display = 'none'; }, 1800);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, ms || 1800);
 }
 
 function safeUrl(u) {
@@ -1813,6 +1817,22 @@ setInterval(() => { if (anyPlaying() && !wakeLock) refreshWakeLock(); }, 8000);
 /* ============ 更多：图标按钮面板 (含 5 秒自动关闭) ============ */
 let moreTimer = null;
 
+/* 一排诊断数据：排查"加到主屏幕后底部留白"这类只出现在真机上的问题 */
+function screenInfoText() {
+  const vv = window.visualViewport;
+  const fs = document.querySelector('.slot.fs');
+  const stage = document.getElementById('stage');
+  const h = el => el ? Math.round(el.getBoundingClientRect().height) : 0;
+  return [
+    '窗口 ' + window.innerWidth + '×' + window.innerHeight,
+    '可视 ' + (vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'),
+    '屏幕 ' + (window.screen ? window.screen.width + '×' + window.screen.height : '-'),
+    '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs),
+    'dvh ' + (CSS && CSS.supports && CSS.supports('height', '100dvh') ? '支持' : '不支持'),
+    '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否')
+  ].join(' · ');
+}
+
 function openMore(slot) {
   if (!slot) return;
   state.moreTarget = slot;
@@ -1835,6 +1855,7 @@ function openMore(slot) {
     { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
+    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 6000); } },
   ];
 
   items.forEach(it => {
@@ -2741,7 +2762,11 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    let h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+    /* 各种高度取最大值：真实屏幕 > 布局视口 > 视觉视口。
+       宁可多铺一点盖住底部，也不要留一条黑边 */
+    const vv = window.visualViewport;
+    const de = document.documentElement;
+    let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
     const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     if (standalone) {
       const sc = window.screen || {};
@@ -3517,9 +3542,12 @@ document.addEventListener('ended', e => {
     s._fsStep(1, true);
     return;
   }
-  /* 刚被"复活"的一路立刻又报 ended，是 play() 在结尾处的重放，不算播完，别跳走 */
-  if (s._revivedAt && Date.now() - s._revivedAt < 900) {
+  /* 刚被"复活"的一路马上又报 ended，多是结尾处的重放：当重播处理，
+     既不停住也别跳走（以前这里 return，结果线框那一路播完就停在那儿了） */
+  if (s._revivedAt && Date.now() - s._revivedAt < 420) {
     try { s.media.currentTime = 0; } catch (e) {}
+    const p2 = s.media.play();
+    if (p2 && p2.catch) p2.catch(() => {});
     return;
   }
   /* 只有"正在出声"的那一格才触发轮换，其它格子该怎么循环怎么循环 */
@@ -3544,6 +3572,7 @@ function safePlaySlot(s) {
 
 /* 网格轮换：把选中和声音交给下一格并让它开始播 */
 function gridNext(from) {
+  try { from._rotAt = Date.now(); } catch (e) {}
   const list = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
   if (!list.length) return;
   if (list.length <= 1) { from._fsPlay(); return; }
@@ -3556,6 +3585,16 @@ function gridNext(from) {
   safePlaySlot(next);
   refreshWakeLock();
 }
+/* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
+setInterval(() => {
+  if (state.globalMuted) return;
+  if (document.querySelector('.slot.fs')) return;
+  const s = state.soloSlot;
+  if (!s || s.isMmSlot || !s.media || !s.media.ended) return;
+  if (Date.now() - (s._rotAt || 0) < 1600) return;
+  gridNext(s);
+}, 900);
+
 $('#bPlay').onclick = async () => {
   /* 主次模式：只主窗一路有控制权，按钮控制主窗，不动网格槽位 */
   const mm = window.__mmCtl;
