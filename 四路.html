@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 02:40';
+const APP_BUILD = '2026-12-12 03:00';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3657,16 +3657,19 @@ function gridNext(from) {
   const next = list[(i + 1) % list.length];
   if (!next || !next.media) return;
   activateSlot(next);
-  /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环，
-     这样六路都能一直转，只有白框那一路在响 */
+  /* 先把交棒那一路救活（它只是不再带声音，画面继续静音循环），
+     再让新的一路从头开始：不归零的话，它会接着自己播到一半的位置，
+     剩两三秒就直接又跳走，看着就像"刚轮到就没了" */
   try {
     from.media.loop = !!state.loop;
-    if (state.loop && from.media.ended) {
-      from.media.currentTime = 0;
+    if (state.loop) {
+      if (from.media.ended) from.media.currentTime = 0;
       const pf = from.media.play();
       if (pf && pf.catch) pf.catch(() => {});
     }
   } catch (e) {}
+  try { next.media.currentTime = 0; } catch (e) {}
+  next._rotAt = Date.now();
   safePlaySlot(next);
   refreshWakeLock();
 }
