@@ -1,0 +1,26 @@
+{
+  "name": "Video player",
+  "short_name": "Video player",
+  "description": "四路分屏播放器",
+  "lang": "zh-CN",
+  "start_url": "https://xhm234.github.io/mo/%E5%9B%9B%E8%B7%AF.html",
+  "scope": "https://xhm234.github.io/mo/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "https://xhm234.github.io/mo/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://xhm234.github.io/mo/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
