@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0610">
+<meta name="apple-mobile-web-app-title" content="VP0640">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0610</title>
+<title>VP0640</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -36,7 +36,8 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
 /* 主屏幕模式：舞台按测量到的屏幕高度铺满，否则底部会差一条 59pt 黑边 */
-/* 主屏幕模式曾经按测量高度钉死舞台，多出来的部分落到屏幕外造成底部留白，已撤销 */
+/* 主屏幕模式：舞台按测量到的屏幕高度铺满（344553 原版就是这条，删了反而底部留白） */
+html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
@@ -1149,7 +1150,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 06:10';
+const APP_BUILD = '2026-12-12 06:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2869,11 +2870,21 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    /* 回退到 344553 那版的做法：全屏层不写任何内联高度，完全由
-       position:fixed + top/right/bottom/left:0 四边贴 0 决定。
-       之前按屏幕 852 写死高度，元素比可视区高出一截，视频按 852 缩放、
-       底部 59 落到屏幕外，看起来就是"下面没填满"，越改越糟。 */
-    this.el.style.height = '';
+    /* 与 344553 原版一致：主屏模式下高度取"真实屏幕"，宁可多铺一点盖住底部，
+       也不留一条黑边。iOS 主屏里 innerHeight 只有 793（差的那 59 是顶部安全区），
+       只按 innerHeight 铺就必然在底部留黑 */
+    const vv = window.visualViewport;
+    const de = document.documentElement;
+    let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
+    const standalone = de.classList.contains('standalone') || navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (standalone) {
+      const sc = window.screen || {};
+      const landscape = window.innerWidth > window.innerHeight;
+      const sh = landscape ? (sc.width || 0) : (sc.height || 0);
+      if (sh > h) h = sh;
+    }
+    if (h > 0) this.el.style.height = Math.round(h) + 'px';
     this.fitRotated();
   }
   /* 进全屏后 iOS 的视口数值会晚一点才稳定，多测几次 */
@@ -7963,7 +7974,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0610 · 构建 06:10</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0640 · 构建 06:40</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
