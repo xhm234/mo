@@ -1170,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 04:35';
+const APP_BUILD = '2026-12-12 05:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1229,11 +1229,12 @@ function syncGridLoop() {
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
-    /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
-    /* 全屏里其它路只是背景，必须一直转：不受"循环"开关影响，否则交棒出来的上一路会停 */
-    s.media.loop = (s === owner) ? false : true;
-    /* 全屏里，被挤出来的上一路也要接着循环，不能停在最后一帧 */
-    if (s !== owner && s.media.ended) {
+    /* 网格里六路一律 loop=true，白框那一路也不关。
+       原因：iOS 对"已 ended 的元素再 play()"只返回成功、并不重新解码，画面钉在最后一帧；
+       所以不能再靠 ended 换格，改成由 watchdog 在剩 0.15 秒时主动切走 */
+    s.media.loop = true;
+    /* 万一还有停在结尾的，拨回开头 */
+    if (s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
       const p = s.media.play();
       if (p && p.catch) p.catch(() => {});
@@ -3692,22 +3693,36 @@ function gridNext(from) {
   const next = list[(i + 1) % list.length];
   if (!next || !next.media) return;
   activateSlot(next);
-  /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环，
-     这样六路都能一直转，只有白框那一路在响 */
-  try {
-    /* 不管"循环"开关是开是关，被交棒出来的这一路都要接着转：
-       它已经不是白框了，没有 ended 事件再推它，一旦停在结尾就永远是最后一帧。
-       这正是"白框跳走以后，前一个视频暂停"的直接原因 */
-    from.media.loop = true;
-    if (from.media.ended) {
-      try { from.media.currentTime = 0; } catch (e) {}
-      const pf = from.media.play();
-      if (pf && pf.catch) pf.catch(() => {});
-    }
-  } catch (e) {}
+  /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环。
+     loop 是全程开着的，它自己会回到开头，不需要在这里救 */
+  try { from.media.loop = true; } catch (e) {}
+  /* 下一路从头播：它可能正循环在中间，不归零就会"只剩几秒马上又跳走" */
+  try { next.media.currentTime = 0; } catch (e) {}
   safePlaySlot(next);
   refreshWakeLock();
 }
+/* 主动交棒：白框那一路全程 loop=true，永远不会 ended，
+   所以不能等它播完，剩 0.15 秒就切走。切走以后它自己回到开头继续静音循环 */
+let _gStuckAt = 0, _gStuckT = -1;
+setInterval(() => {
+  if (document.querySelector('.slot.fs')) return;   /* 全屏由 _fsStep 自己管 */
+  if (state.globalMuted || state.userPaused) return;
+  const s = state.soloSlot;
+  if (!s || s.isMmSlot || !s.media) return;
+  const m = s.media;
+  if (!isFinite(m.duration) || m.duration <= 0) return;
+
+  /* 卡住保护：白框 3 秒不动也切走，避免整个轮播停死 */
+  if (Math.abs(m.currentTime - _gStuckT) < 0.03) {
+    if (!_gStuckAt) _gStuckAt = Date.now();
+    else if (Date.now() - _gStuckAt > 3000) { _gStuckAt = 0; gridNext(s); return; }
+  } else { _gStuckAt = 0; _gStuckT = m.currentTime; }
+
+  if (m.duration - m.currentTime <= 0.15 && !m.seeking && Date.now() - (s._rotAt || 0) > 800) {
+    gridNext(s);
+  }
+}, 120);
+
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
   if (state.globalMuted) return;
@@ -7834,7 +7849,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v24 增量读数</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v25 主动交棒</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
