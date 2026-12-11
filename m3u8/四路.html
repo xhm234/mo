@@ -1170,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 03:00';
+const APP_BUILD = '2026-12-12 04:10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3738,13 +3738,21 @@ $('#bPlay').onclick = async () => {
    iOS 在切格、切音频、省电时会悄悄把别的 video 停下来，
    只靠 ended 那一瞬间点一次 play() 拉不回来，这里每 1.5 秒兜一次。
    用户主动按了「全部暂停」时不干预。 */
+const _tw = new WeakMap();
 setInterval(() => {
   if (state.userPaused) return;
+  const now = (window.performance && performance.now) ? performance.now() : Date.now();
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s === state.soloSlot) return;                       /* 白框那一路由交棒逻辑管 */
     if (s.el.classList.contains('fs')) return;
     s.media.loop = true;
+    /* 冻结自愈：iOS 有时 paused=false 但时间不再前进（表面在播、实际挂起） */
+    const r = _tw.get(s) || { t: -1, at: now };
+    if (Math.abs(s.media.currentTime - r.t) < 0.04) {
+      if (now - r.at > 2500) { try { s.media.currentTime = s.media.currentTime + 0.08; } catch (e) {} r.at = now; }
+    } else { r.t = s.media.currentTime; r.at = now; }
+    _tw.set(s, r);
     if (s.media.paused) {
       if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
       const p = s.media.play();
@@ -7826,7 +7834,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v22 常驻巡检</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v23 时间探针</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -7844,8 +7852,15 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var solo=soloEl?slots.indexOf(soloEl)+1:0;
     el.style.display='block';
     var stopped=0;
-    slots.forEach(function(s){ if(s===host) return; var vv=s.querySelector('video'); if(vv && vv.paused) stopped++; });
-    el.textContent='白框:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' vol:'+v.volume.toFixed(2)+' t:'+v.currentTime.toFixed(0)+' 停:'+stopped;
+    var parts=[];
+    slots.forEach(function(s,i){
+      var vv=s.querySelector('video');
+      if(!vv){ parts.push((i+1)+':-'); return; }
+      if(s!==host && vv.paused) stopped++;
+      parts.push((i+1)+':'+Math.floor(vv.currentTime)+(vv.paused?'x':''));
+    });
+    el.textContent='白:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ');
+    el.style.whiteSpace='pre';
   },400);
 })();
 </script>
