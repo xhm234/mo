@@ -256,6 +256,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .more-item.on{color:var(--accent);}
 .more-item.on .mi-label{color:var(--accent);}
 .more-item:active{background:var(--panel-3);}
+.more-ver{grid-column:1/-1;text-align:center;font-size:10px;color:#5c5c62;margin-top:-2px;}
 
 .theme-mask{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:flex-end;justify-content:center;}
 .theme-mask.show{display:flex;}
@@ -1145,6 +1146,10 @@ const state = {
   customs: [],
 };
 
+/* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
+const APP_BUILD = '2026-12-11 23:20';
+if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
+
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
 const IS_IOS = (function () {
   const ua = navigator.userAgent || '';
@@ -1824,6 +1829,7 @@ function screenInfoText() {
   const stage = document.getElementById('stage');
   const h = el => el ? Math.round(el.getBoundingClientRect().height) : 0;
   return [
+    '构建 ' + APP_BUILD,
     '窗口 ' + window.innerWidth + '×' + window.innerHeight,
     '可视 ' + (vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'),
     '屏幕 ' + (window.screen ? window.screen.width + '×' + window.screen.height : '-'),
@@ -1831,6 +1837,16 @@ function screenInfoText() {
     'dvh ' + (CSS && CSS.supports && CSS.supports('height', '100dvh') ? '支持' : '不支持'),
     '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否')
   ].join(' · ');
+}
+
+/* 绕开缓存重新拉一次：给地址加个时间戳参数再跳，专治"改了看不到" */
+function hardReload() {
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    toast('正在拉取最新版本…', 1200);
+    setTimeout(() => location.replace(u.toString()), 260);
+  } catch (e) { location.reload(); }
 }
 
 function openMore(slot) {
@@ -1856,6 +1872,7 @@ function openMore(slot) {
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
     { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 6000); } },
+    { txt: '⟳', label: '强制刷新', cb: () => { closeMore(); hardReload(); } },
   ];
 
   items.forEach(it => {
@@ -1866,6 +1883,12 @@ function openMore(slot) {
     btn.onclick = it.cb;
     panel.appendChild(btn);
   });
+
+  /* 面板底部标构建号：手机上滑到最新版才会有这一行 */
+  const ver = document.createElement('div');
+  ver.className = 'more-ver';
+  ver.textContent = '构建 ' + APP_BUILD;
+  panel.appendChild(ver);
 
   $('#moreMask').classList.add('show');
   clearTimeout(slot._idleTimer);
