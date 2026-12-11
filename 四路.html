@@ -36,8 +36,8 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
    底部就会留一条黑边（顶部贴着状态栏、底部悬空）。底部安全区交给悬浮工具栏自己避让 */
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
-/* 主屏幕模式下也保持四边贴 0：不写死高度，避免把 iOS 少给的那截可视区变成黑边 */
-html.standalone .stage{bottom:0;height:auto}
+/* 主屏幕模式：舞台按测量到的屏幕高度铺满，否则底部会差一条 59pt 黑边 */
+html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 01:20';
+const APP_BUILD = '2026-12-12 02:10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2816,9 +2816,22 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    /* 不再写死像素高度：手机上 WebView 的可视区有时比物理屏幕矮一截（实测少了 59pt），
-       写死高度会把这个差值原样变成一条黑边；四边贴 0 交给固定定位，锚的是真实底边 */
-    this.el.style.height = '';
+    /* 实测结论（VP344553 全屏截图逐行量过）：iOS 主屏模式里 innerHeight 只报 793，
+       但 WebView 实际覆盖到 852；写死真实屏幕高度才铺得满，靠 100% 会差一条 59pt 黑边。
+       所以这里按屏幕尺寸兜底，横屏换用另一条边 */
+    const standalone = document.documentElement.classList.contains('standalone');
+    if (!standalone) { this.el.style.height = ''; return; }
+    const vv = window.visualViewport, sc = window.screen || {};
+    const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
+    const h = Math.max(
+      vv ? vv.height || 0 : 0,
+      window.innerHeight || 0,
+      document.documentElement.clientHeight || 0,
+      window.outerHeight || 0,
+      (landscape ? sc.width : sc.height) || 0,
+      (sc.availHeight || 0)
+    );
+    if (h > 0) this.el.style.height = Math.round(h) + 'px';
   }
 
   enterFullscreen() {
