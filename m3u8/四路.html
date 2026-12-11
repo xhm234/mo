@@ -91,6 +91,10 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
+/* 全屏里默认就是"铺满"：容器已经到 852 了，留黑只因视频按原始比例完整显示。
+   竖屏视频塞进 393x852 只占 699 高，上下各空 76.7pt，看上去就是"下面没填满" */
+.slot.fs .screen video{object-fit:cover}
+.slot.fs .screen.no-cover video{object-fit:contain}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
 .screen.rot270 video{transform:rotate(270deg)}
@@ -1151,7 +1155,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 07:05';
+const APP_BUILD = '2026-12-12 07:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2831,6 +2835,8 @@ class Slot {
   toggleFit() {
     this.fitCover = !this.fitCover;
     this.screen.classList.toggle('cover', this.fitCover);
+    /* no-cover 只在用户明确选择"完整显示"时加，全屏默认走 CSS 的铺满 */
+    this.screen.classList.toggle('no-cover', !this.fitCover);
     this.fitRotated();
     toast(this.fitCover ? '铺满画面（可能裁切）' : '完整显示（留黑边）');
   }
@@ -2951,6 +2957,7 @@ class Slot {
     if (this._fsFitPrev === undefined) this._fsFitPrev = this.fitCover;
     this.fitCover = true;
     this.screen.classList.add('cover');
+    this.screen.classList.remove('no-cover');
     this.fitRotated();
   }
 
@@ -2960,6 +2967,7 @@ class Slot {
     if (this._fsFitPrev !== undefined) {
       this.fitCover = !!this._fsFitPrev;
       this.screen.classList.toggle('cover', this.fitCover);
+      this.screen.classList.toggle('no-cover', !this.fitCover);
       this._fsFitPrev = undefined;
       this.fitRotated();
     }
