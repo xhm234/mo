@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<!-- 状态栏用不透明黑：内容从状态栏下面开始，底边正好贴到屏幕底，不再在底部空 59pt -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- 与 vp-test 一致：内容覆盖状态栏，画布按整屏计算 -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-title" content="Video player">
-<link rel="manifest" href="https://xhm234.github.io/mo/manifest-fs.webmanifest">
+<!-- 刻意不挂 manifest：一旦有了 manifest，iOS 就按它的 display(standalone) 算视口，
+     会把状态栏那 59pt 从画布扣掉。去掉之后退回按 apple-mobile-web-app-capable 处理。 -->
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
 <title>分屏播放器</title>
@@ -7735,7 +7736,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 正式</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v7</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
