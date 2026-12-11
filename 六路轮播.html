@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>六路轮播</title>
+<title>六路轮播 v2 带日志</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,sans-serif;overflow:hidden}
 #bar{position:fixed;left:0;right:0;top:0;z-index:20;background:#161616;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;display:flex;gap:6px}
-#bar input{flex:1;background:#242424;border:1px solid #3a3a3a;color:#0ff;border-radius:6px;padding:7px;font:11px ui-monospace,monospace}
-#bar button{padding:0 12px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
+#bar input{flex:1;min-width:0;background:#242424;border:1px solid #3a3a3a;color:#0ff;border-radius:6px;padding:7px;font:11px ui-monospace,monospace}
+#bar button{padding:0 11px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:12px;white-space:nowrap}
+#bar button.gray{background:#3a3a3a;color:#ddd}
 #grid{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 48px);bottom:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:2px;padding:2px}
 .slot{position:relative;overflow:hidden;background:#0a0a0a;border:1px solid #2c2c2c}
 .slot.cur{border-color:#fff}
@@ -19,16 +20,34 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
 .slot .n{position:absolute;left:3px;top:3px;font:10px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.6);padding:2px 4px;border-radius:3px;pointer-events:none}
 #voice{position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none}
 #hud{position:fixed;left:4px;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 3px);z-index:20;font:10px/1.4 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.72);padding:4px 6px;border-radius:5px;white-space:pre;pointer-events:none}
+#logBox{position:fixed;inset:0;z-index:60;background:#000e;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#logBox.show{display:flex}
+#logText{flex:1;width:100%;background:#0a0a0a;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;-webkit-user-select:text;user-select:text;white-space:pre;overflow:auto;resize:none}
+#logBar{display:flex;gap:6px;padding-top:8px}
+#logBar button{flex:1;padding:11px 6px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
+#logBar button.gray{background:#333;color:#ddd}
 </style>
 </head>
 <body>
 <div id="bar">
   <input id="urls" placeholder="粘贴 m3u8 地址，多个用空格或换行分隔；只填一个则六格共用">
   <button id="go">加载</button>
+  <button id="bLog" class="gray">日志</button>
 </div>
 <div id="grid"></div>
 <video id="voice" playsinline webkit-playsinline></video>
 <div id="hud">等加载</div>
+
+<div id="logBox">
+  <textarea id="logText" readonly spellcheck="false"></textarea>
+  <div id="logBar">
+    <button id="bCopy">复制日志</button>
+    <button id="bDown" class="gray">下载</button>
+    <button id="bClear" class="gray">清空</button>
+    <button id="bClose" class="gray">关闭</button>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script>
 (function(){
@@ -40,9 +59,37 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   var voiceHls = null;
   var voiceUrl = '';
 
-  function attach(video, url){
+  /* ============ 日志 ============ */
+  var LOG = [];
+  var T0 = 0;
+  var logOpen = false;
+  var dirty = false;
+
+  function stamp(){
+    if (!T0) T0 = performance.now();
+    return ((performance.now() - T0) / 1000).toFixed(1);
+  }
+  function log(msg){
+    LOG.push(stamp() + 's ' + msg);
+    if (LOG.length > 900) LOG.shift();
+    dirty = true;
+  }
+  function renderLog(){
+    var t = $('#logText');
+    if (!t || !logOpen) return;
+    t.value = LOG.join('\n');
+    t.scrollTop = t.scrollHeight;
+    dirty = false;
+  }
+  setInterval(function(){ if (dirty) renderLog(); }, 700);
+
+  /* ============ 播放 ============ */
+  function attach(video, url, tag){
     if (window.Hls && Hls.isSupported()){
       var h = new Hls({ maxBufferLength: 16 });
+      h.on(Hls.Events.ERROR, function(ev, data){
+        log(tag + ' hls ' + (data.fatal ? 'FATAL ' : '') + data.type + '/' + data.details);
+      });
       h.loadSource(url);
       h.attachMedia(video);
       return h;
@@ -51,12 +98,12 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     return null;
   }
 
-  /* 声音通道：独立一个隐藏播放器出声，
-     网格里的六路永远静音，这样系统不会因为"某一路有声音"把其余挂起 */
+  /* 声音通道：网格六路永远静音，声音由这个隐藏播放器单独出 */
   function voicePlay(idx, fromZero){
     var s = slots[idx];
     if (!s) return;
     var v = $('#voice');
+    log('VOICE 请求 L' + (idx + 1) + (fromZero ? ' 从头' : ' 续接'));
     if (voiceUrl !== s.url){
       if (voiceHls){ try{ voiceHls.destroy(); }catch(e){} voiceHls = null; }
       try{ v.pause(); }catch(e){}
@@ -66,49 +113,40 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       v.loop = false;
       v.muted = false;
       v.volume = 1;
-      voiceHls = attach(v, s.url);
+      voiceHls = attach(v, s.url, 'VOICE');
+      log('VOICE 换源完成');
     }
     v.muted = false;
     v.volume = 1;
     var target = fromZero ? 0 : s.video.currentTime;
-    v.addEventListener('loadedmetadata', function once(){
-      v.removeEventListener('loadedmetadata', once);
-      try{ v.currentTime = Math.max(0, target); }catch(e){}
-      var p = v.play(); if (p && p.catch) p.catch(function(){});
-    });
+    var pr = v.play();
+    if (pr && pr.then) {
+      pr.then(function(){ log('VOICE play ok'); })
+        .catch(function(e){ log('VOICE play 被拒 ' + (e && e.name) + ' / ' + ((e && e.message) || '')); });
+    }
     try{
       if (Math.abs(v.currentTime - target) > 0.6) v.currentTime = Math.max(0, target);
     }catch(e){}
-    var pr = v.play();
-    if (pr && pr.catch) pr.catch(function(){});
-  }
-
-  function syncVoiceToCur(){
-    var s = slots[cur];
-    var v = $('#voice');
-    if (!s || v.paused) return;
-    var d = v.currentTime - s.video.currentTime;
-    if (Math.abs(d) > 0.7){
-      try{ v.currentTime = s.video.currentTime; }catch(e){}
-    }
   }
 
   function setCur(idx, fromZero){
     if (idx === cur){
-      /* 再点一次当前格：重新拉一次声音，用来在 iOS 没给声音时补一次手势解锁 */
+      log('点当前格 L' + (idx + 1) + ' 补解锁');
       voicePlay(idx, false);
       return;
     }
+    log('==== 切主窗 -> L' + (idx + 1) + (fromZero ? ' 从头' : ''));
     slots.forEach(function(s, k){
-      s.video.muted = true;          /* 网格永远静音 */
-      s.video.loop = (k !== idx);    /* 当前那路播完要交棒，所以不循环；其余一直循环 */
+      s.video.muted = true;
+      s.video.loop = (k !== idx);
       s.el.classList.toggle('cur', k === idx);
     });
     cur = idx;
     var s = slots[idx];
     if (!s) return;
     if (fromZero){ try{ s.video.currentTime = 0; }catch(e){} }
-    var p = s.video.play(); if (p && p.catch) p.catch(function(){});
+    var p = s.video.play();
+    if (p && p.then) p.catch(function(e){ log('L' + (idx + 1) + ' grid play 被拒 ' + (e && e.name)); });
     voicePlay(idx, fromZero);
   }
 
@@ -116,6 +154,14 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     var raw = $('#urls').value.split(/[\s,，]+/).filter(Boolean);
     if (!raw.length){ alert('先粘贴 m3u8 地址'); return; }
     try{ localStorage.setItem('six.urls', $('#urls').value); }catch(e){}
+
+    LOG = []; T0 = 0; logOpen = false;
+    $('#logBox').classList.remove('show');
+    log('==== 新一次加载 ====');
+    log('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
+    log('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
+    log('Hls=' + (window.Hls ? '有' : '无') + ' 原生HLS=' + (document.createElement('video').canPlayType('application/vnd.apple.mpegurl') || '无'));
+    log('地址: ' + raw.join(' , ').slice(0, 400));
 
     slots.forEach(function(s){
       if (s.hls){ try{ s.hls.destroy(); }catch(e){} }
@@ -144,21 +190,29 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       grid.appendChild(d);
       var s = { el: d, video: v, url: url, hls: null };
       slots.push(s);
-      s.hls = attach(v, url);
-      (function(idx){
-        d.addEventListener('click', function(){ setCur(idx, true); });   /* 点播：从头播 */
-        v.addEventListener('ended', function(){                            /* 播完：交给下一路 */
+      s.hls = attach(v, url, 'L' + (i + 1));
+      (function(idx, video){
+        d.addEventListener('click', function(){ setCur(idx, true); });
+        video.addEventListener('ended', function(){
+          log('L' + (idx + 1) + ' ended t=' + video.currentTime.toFixed(1));
           if (cur !== idx) return;
-          var next = (idx + 1) % N;
-          setCur(next, true);
+          setCur((idx + 1) % N, true);
         });
-      })(i);
-      var pr = v.play(); if (pr && pr.catch) pr.catch(function(){});
+        ['play','playing','pause','waiting','stalled','error','loadedmetadata','emptied','suspend'].forEach(function(ev){
+          video.addEventListener(ev, function(){
+            log('L' + (idx + 1) + ' ' + ev + ' t=' + video.currentTime.toFixed(1) +
+                ' rs=' + video.readyState + (ev === 'error' && video.error ? ' code=' + video.error.code : ''));
+          });
+        });
+      })(i, v);
+      var pr = v.play();
+      if (pr && pr.then) pr.catch(function(e){ log('L' + (i + 1) + ' 初始 play 被拒 ' + (e && e.name)); });
     }
     cur = -1;
     setCur(0, true);
   }
 
+  /* ============ 读数 ============ */
   setInterval(function(){
     if (!slots.length) return;
     var parts = slots.map(function(s, i){
@@ -169,6 +223,61 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     $('#hud').textContent = '当前:' + (cur + 1) + '   嗓:' + (v.paused ? '停' : '播') + ' 差:' +
       (s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
   }, 500);
+
+  /* 每 3 秒采样一次全部窗口状态，解码帧数 f 不变就说明这一路被系统挂起 */
+  setInterval(function(){
+    if (!slots.length) return;
+    var line = 'tick ';
+    slots.forEach(function(s, i){
+      var v = s.video;
+      var fc = (typeof v.webkitDecodedFrameCount === 'number') ? v.webkitDecodedFrameCount : -1;
+      line += 'L' + (i + 1) + '{t=' + v.currentTime.toFixed(1) + ' f=' + fc + ' p=' + (v.paused ? 1 : 0) +
+              ' m=' + (v.muted ? 1 : 0) + ' rs=' + v.readyState + '} ';
+    });
+    var vv = $('#voice');
+    var vfc = (typeof vv.webkitDecodedFrameCount === 'number') ? vv.webkitDecodedFrameCount : -1;
+    line += 'VOC{t=' + vv.currentTime.toFixed(1) + ' f=' + vfc + ' p=' + (vv.paused ? 1 : 0) + '}';
+    log(line);
+    try{ localStorage.setItem('six.log', JSON.stringify(LOG.slice(-400))); }catch(e){}
+  }, 3000);
+
+  /* ============ 日志面板 ============ */
+  $('#bLog').addEventListener('click', function(){
+    log('==== 打开日志面板 ====');
+    logOpen = true;
+    renderLog();
+    $('#logBox').classList.add('show');
+  });
+  $('#bClose').addEventListener('click', function(){
+    logOpen = false;
+    $('#logBox').classList.remove('show');
+  });
+  $('#bCopy').addEventListener('click', function(){
+    var t = $('#logText');
+    t.focus(); t.setSelectionRange(0, t.value.length);
+    var ok = false;
+    try{ ok = document.execCommand('copy'); }catch(e){}
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t.value)
+        .then(function(){ alert('已复制 ' + LOG.length + ' 行'); })
+        .catch(function(){ alert(ok ? '已复制' : '复制失败，请长按全选手动复制'); });
+    } else {
+      alert(ok ? '已复制 ' + LOG.length + ' 行' : '复制失败，请长按全选手动复制');
+    }
+  });
+  $('#bDown').addEventListener('click', function(){
+    var blob = new Blob([$('#logText').value], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '六路日志-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.txt';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  });
+  $('#bClear').addEventListener('click', function(){
+    LOG = []; T0 = 0;
+    try{ localStorage.removeItem('six.log'); }catch(e){}
+    renderLog();
+  });
 
   $('#go').addEventListener('click', build);
   try{
