@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>六路本地 MP4 轮播 v3</title>
+<title>六路本地 MP4 轮播 v4</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,sans-serif;overflow:hidden}
@@ -21,6 +21,9 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
 .slot .n{position:absolute;left:3px;top:3px;font:10px/1.25 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.65);padding:2px 4px;border-radius:3px;pointer-events:none;max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #voice{position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none}
 #hud{position:fixed;left:4px;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 3px);z-index:20;font:10px/1.4 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.72);padding:4px 6px;border-radius:5px;white-space:pre;pointer-events:none}
+#unlock{position:fixed;left:0;right:0;bottom:0;top:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+#unlock.show{display:flex}
+#unlock button{padding:18px 34px;border:0;border-radius:12px;background:#0ff;color:#000;font-size:18px;font-weight:800}
 #logBox{position:fixed;inset:0;z-index:60;background:#000f;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
 #logBox.show{display:flex}
 #logText{flex:1;width:100%;background:#080808;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;-webkit-user-select:text;user-select:text;white-space:pre;overflow:auto;resize:none}
@@ -39,6 +42,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
 <div id="grid"></div>
 <video id="voice" playsinline webkit-playsinline></video>
 <div id="hud">等选择文件</div>
+<div id="unlock"><button id="bUnlock">点这里开始出声</button></div>
 <input type="file" id="file" accept="video/mp4,video/quicktime,video/*" multiple>
 
 <div id="logBox">
@@ -131,6 +135,34 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     }catch(e){}
   }
 
+  /* 把这一路重新拉起来：ended 就拨回开头，paused 就 play。
+     交棒那一刻 loop 事后才变 true 是不会自己重播的，必须显式做这一步 */
+  function revive(s, why){
+    if (!s || !s.video) return;
+    var v = s.video;
+    if (!v.src && !s.hls) return;
+    if (v.ended){
+      try{ v.currentTime = 0; }catch(e){}
+      log('revive L(' + why + ') ended->0');
+    }
+    if (v.paused){
+      var p = v.play();
+      if (p && p.then) p.catch(function(e){
+        var t = Date.now();
+        if (!s._lastFail || t - s._lastFail > 10000){
+          s._lastFail = t;
+          log('revive 被拒(' + why + ') ' + (e && e.name));
+        }
+      });
+    }
+  }
+
+  function showUnlock(on){
+    var u = $('#unlock');
+    if (!u) return;
+    u.classList.toggle('show', !!on);
+  }
+
   function setCur(idx, fromZero){
     if (idx === cur){
       log('点当前格 L' + (idx + 1) + ' 补解锁');
@@ -142,6 +174,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       s.video.muted = true;
       s.video.loop = (k !== idx);
       s.el.classList.toggle('cur', k === idx);
+      if (k !== idx) revive(s, 'setCur');
     });
     cur = idx;
     var s = slots[idx];
@@ -228,9 +261,16 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       if (pr && pr.then) pr.catch(function(e){ log('L' + (i + 1) + ' 初始 play 被拒 ' + (e && e.name)); });
     }
     setCur(0, true);
+    showUnlock(true);
   }
 
   /* ================= 入口 ================= */
+  $('#bUnlock').addEventListener('click', function(){
+    log('用户点了解锁按钮');
+    showUnlock(false);
+    if (cur >= 0) voicePlay(cur, false);
+  });
+
   $('#pick').addEventListener('click', function(){ $('#file').click(); });
 
   $('#file').addEventListener('change', function(e){
@@ -262,18 +302,41 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       (s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
   }, 500);
 
+  /* 每 1.5 秒兜一次：非主窗只要停着就重新拉起 */
+  setInterval(function(){
+    if (!slots.length || cur < 0) return;
+    slots.forEach(function(s, k){
+      if (k !== cur) revive(s, 'tick');
+    });
+  }, 1500);
+
+  /* 切到后台再回来，系统会把所有视频停掉，这里整批恢复 */
+  document.addEventListener('visibilitychange', function(){
+    log('可见性 ' + (document.hidden ? '隐藏' : '显示'));
+    if (document.hidden || cur < 0) return;
+    slots.forEach(function(s, k){
+      s.video.muted = true;
+      s.video.loop = (k !== cur);
+      if (k !== cur) revive(s, 'visible');
+    });
+    var c = slots[cur];
+    if (c){
+      var p = c.video.play();
+      if (p && p.then) p.catch(function(){}); 
+      voicePlay(cur, false);
+    }
+  });
+
   setInterval(function(){
     if (!slots.length) return;
     var line = 'tick ';
     slots.forEach(function(s, i){
       var v = s.video;
-      var fc = (typeof v.webkitDecodedFrameCount === 'number') ? v.webkitDecodedFrameCount : -1;
-      line += 'L' + (i + 1) + '{t=' + v.currentTime.toFixed(1) + ' f=' + fc + ' p=' + (v.paused ? 1 : 0) +
-              ' m=' + (v.muted ? 1 : 0) + ' rs=' + v.readyState + '} ';
+      line += 'L' + (i + 1) + '{t=' + v.currentTime.toFixed(1) + ' p=' + (v.paused ? 1 : 0) +
+              ' e=' + (v.ended ? 1 : 0) + ' m=' + (v.muted ? 1 : 0) + ' rs=' + v.readyState + '} ';
     });
     var vv = $('#voice');
-    var vfc = (typeof vv.webkitDecodedFrameCount === 'number') ? vv.webkitDecodedFrameCount : -1;
-    line += 'VOC{t=' + vv.currentTime.toFixed(1) + ' f=' + vfc + ' p=' + (vv.paused ? 1 : 0) + '}';
+    line += 'VOC{t=' + vv.currentTime.toFixed(1) + ' p=' + (vv.paused ? 1 : 0) + '}';
     log(line);
     try{ localStorage.setItem('six.log', JSON.stringify(LOG.slice(-500))); }catch(err){}
   }, 3000);
