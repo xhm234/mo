@@ -1150,7 +1150,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 04:20';
+const APP_BUILD = '2026-12-12 04:50';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1713,6 +1713,26 @@ function syncAudio(s) {
   /* 出声的那一格亮白框，一眼看出声音在谁身上 */
   if (!s.isMmSlot && s.el) s.el.classList.toggle('audio-on', !!(s.media && !s.media.muted));
 }
+/* iOS 上每个 video 元素要单独拿到"用户手势授权"才会出声。所以在用户按声音 / 点画面的
+   那一下，把所有格子都逐个 play() 一遍（静音），一次性把它们全部解锁；
+   以后交棒时再取消静音就不会被拦，也不需要每格都点一次 */
+function unlockAllMedia() {
+  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
+  list.forEach(s => {
+    const m = s.media;
+    if (!m || m.__waUnlocked || s._userPaused) return;
+    try {
+      const keepMuted = m.muted;
+      m.muted = true;
+      const p = m.play();
+      const done = () => { m.__waUnlocked = true; m.muted = keepMuted; };
+      if (p && p.then) p.then(done).catch(() => { m.muted = keepMuted; });
+      else done();
+    } catch (e) {}
+  });
+  syncAllAudio();
+}
+
 /* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
    网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
    避免两路抢音轨导致其中一路卡住 / 没声音，也顺手把「每路音量」这条路堵死 */
@@ -3671,6 +3691,7 @@ document.addEventListener('timeupdate', e => {
 /* 手势开声：在用户的点击里解除静音，iPhone 只认这种 */
 function soloAudioNow(slot) {
   if (!slot || !slot.media) return;
+  unlockAllMedia();
   slot.el.classList.remove('need-tap');
   state.globalMuted = false;
   state.soloSlot = slot;
@@ -3831,6 +3852,8 @@ $('#bPause').onclick = () => {
   refreshWakeLock();
 };
 $('#bMute').onclick = () => {
+  /* 抓住这一次手势，把六路一起解锁（静音 play 一遍），后面交棒才敢出声 */
+  if (!(window.__mmCtl && window.__mmCtl.active())) unlockAllMedia();
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.toggleMute()) { refreshGlobalMuteIcon(); return; }
   const list = state.slots.filter(s => s.media);
