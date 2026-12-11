@@ -1150,7 +1150,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 04:50';
+const APP_BUILD = '2026-12-12 05:20';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1750,6 +1750,13 @@ function iosSoloEnforce() {
 }
 function syncAllAudio() {
   iosSoloEnforce();
+  /* 先开新的、再关旧的：反过来做的话，中途会有一瞬"全静音"，iOS 就顺势不再出声 */
+  const lead = state.soloSlot;
+  if (lead && lead.media && !state.globalMuted && !state.fsAudioSlot) {
+    const want = (typeof lead.volume === 'number' && lead.volume > 0) ? lead.volume : 1;
+    lead.media.muted = false;
+    try { lead.media.volume = Math.max(0.01, Math.min(1, want)); } catch (e) {}
+  }
   state.slots.forEach(syncAudio);
   refreshGlobalMuteIcon();
   syncGridLoop();
@@ -2174,6 +2181,9 @@ class Slot {
       }
 
       e.preventDefault();
+      /* 关键：手势只在 click 这一瞬间有效。单击判定有 200ms 延时，
+         等 setTimeout 里再去取消静音就已经失效了（所以以前点画面没声音、只有点小喇叭有） */
+      if (!this.isMmSlot && this.media && !state.globalMuted) grabAudio(this);
       if (this._clickTimer) {
         clearTimeout(this._clickTimer);
         this._clickTimer = null;
@@ -2913,6 +2923,13 @@ class Slot {
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
     this._fsSizeRetry();
+    setTimeout(() => {
+      try {
+        const r = this.el.getBoundingClientRect();
+        toast('全屏层 高' + Math.round(r.height) + ' 底边' + Math.round(r.bottom) +
+          ' · 窗口高' + window.innerHeight + ' · 屏高' + (window.screen ? window.screen.height : '-'), 5000);
+      } catch (e) {}
+    }, 700);
   }
 
   /* 全屏默认铺满：竖屏视频在 852 高的全屏里会留一条黑边，先按裁切铺满，
@@ -3687,6 +3704,25 @@ document.addEventListener('timeupdate', e => {
   if (Date.now() - (s._rotAt || 0) < 1200) return;
   gridNext(s);
 }, true);
+
+/* 手势里的最小动作：只把声音交给这一格，别做选中/控制条那些事 */
+function grabAudio(slot) {
+  if (!slot || !slot.media) return;
+  state.globalMuted = false;
+  state.soloSlot = slot;
+  slot.muted = false;
+  if (!(slot.volume > 0)) slot.volume = 1;
+  const m = slot.media;
+  m.muted = false;
+  try { m.volume = Math.max(0.01, Math.min(1, slot.volume)); } catch (e) {}
+  if (m.paused) {
+    if (m.ended) { try { m.currentTime = 0; } catch (e) {} }
+    const p = m.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+  slot.el.classList.remove('need-tap');
+  refreshGlobalMuteIcon();
+}
 
 /* 手势开声：在用户的点击里解除静音，iPhone 只认这种 */
 function soloAudioNow(slot) {
