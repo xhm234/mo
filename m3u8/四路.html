@@ -32,10 +32,12 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-
 body{height:100vh;height:100dvh;overscroll-behavior:none}
 
 /* 播放画布贴边：只保留安全区（刘海 / 底部小黑条），不再预留工具栏那 84px —— 工具栏是悬浮层 */
-.stage{display:grid;height:100%;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);gap:var(--gap)}
+/* 画布直接用 fixed 四边贴 0，不依赖 vh / dvh：加到主屏幕后 dvh 有时比实际屏幕矮一截，
+   底部就会留一条黑边（顶部贴着状态栏、底部悬空）。底部安全区交给悬浮工具栏自己避让 */
+.stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
-.slot.fs{position:fixed;inset:0;z-index:70;width:100%;height:100%;border:none;background:#000;touch-action:none}
+.slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
 .slot.drag-over{outline:3px dashed var(--accent);outline-offset:-3px;z-index:19}
 
@@ -101,6 +103,15 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 }
 .vp-wrap input::-webkit-slider-thumb{width:16px;height:16px;margin-top:0;}
 .vp-wrap input::-moz-range-thumb{width:16px;height:16px;}
+
+/* iOS 上 video.volume 是只读的（读出来恒为 1、写了不生效），音量滑杆没意义，
+   改装成"静音 / 取消静音"直按钮，音量交给手机侧键 */
+.vp-ios{display:none;flex-direction:column;gap:6px;align-items:stretch}
+.vp-ios button{background:var(--panel-2);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 14px;font-size:14px;cursor:pointer}
+.vp-ios button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.vp-ios .vp-note{font-size:11px;color:var(--text-dim);line-height:1.4;max-width:150px}
+html.ios .vol-popup .vp-wrap{display:none}
+html.ios .vol-popup .vp-ios{display:flex}
 
 .placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#ccc;width:100%;height:100%;cursor:pointer;padding:0 12px;}
 .placeholder .plus{width:44px;height:44px;border-radius:50%;background:var(--text);color:#000;font-size:24px;display:flex;align-items:center;justify-content:center;}
@@ -1122,14 +1133,28 @@ const state = {
   customs: [],
 };
 
+/* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
+const IS_IOS = (function () {
+  const ua = navigator.userAgent || '';
+  if (/iP(hone|ad|od)/.test(ua)) return true;
+  /* iPadOS 13+ 默认伪装成 Mac，用触点数区分 */
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true;
+  return false;
+})();
+if (IS_IOS) document.documentElement.classList.add('ios');
+
 /* 网格里是否播完接着循环：默认开，改过就记在本机（主次有自己的循环开关） */
 try { state.loop = localStorage.getItem(CONFIG.LOOP_KEY) !== '0'; } catch (e) { state.loop = true; }
 
-/* 一次性把循环开关落到所有网格窗口上：新加的窗口在 load 时也会读 state.loop */
+/* 一次性把循环开关落到所有网格窗口上：新加的窗口在 load 时也会读 state.loop。
+   正在全屏的那一路必须保持 loop=false，否则元素自己循环，ended 不触发，就永远换不了下一路 */
 function setLoopAll(v) {
   state.loop = !!v;
   try { localStorage.setItem(CONFIG.LOOP_KEY, state.loop ? '1' : '0'); } catch (e) {}
-  state.slots.forEach(s => { if (s.media) s.media.loop = state.loop; });
+  state.slots.forEach(s => {
+    if (!s.media) return;
+    s.media.loop = (!s.isMmSlot && s.el.classList.contains('fs')) ? false : state.loop;
+  });
   toast(state.loop ? '循环播放：开（播完从头再来）' : '循环播放：关（播完停在最后一帧）');
 }
 
@@ -1629,7 +1654,31 @@ function syncAudio(s) {
   }
   if (s._updateMuteUI) s._updateMuteUI();
 }
+/* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
+   网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
+   避免两路抢音轨导致其中一路卡住 / 没声音，也顺手把「每路音量」这条路堵死 */
+let _iosSoloAt = 0;
+function iosSoloEnforce() {
+  if (!IS_IOS) return;
+  if (state.fsAudioSlot) return;   /* 全屏独占优先，全屏里本来就只有一路 */
+  if (mmAudioActive) return;       /* 主次模式本来就只主窗出声 */
+  if (state.globalMuted) { state.soloSlot = null; return; }
+  const live = (state.slots || []).filter(s => s.media && !s.isMmSlot && !s.muted && s.el.style.display !== 'none');
+  if (live.length <= 1) {
+    if (state.soloSlot && live.indexOf(state.soloSlot) < 0) state.soloSlot = null;
+    return;
+  }
+  const keep = (state.soloSlot && live.indexOf(state.soloSlot) >= 0)
+    ? state.soloSlot
+    : (live.find(s => s.el.classList.contains('active')) || live[live.length - 1]);
+  state.soloSlot = keep;
+  if (Date.now() - _iosSoloAt > 4000) {
+    _iosSoloAt = Date.now();
+    toast('iPhone 同时只能一路出声，已只留第' + (keep.index + 1) + '路');
+  }
+}
 function syncAllAudio() {
+  iosSoloEnforce();
   state.slots.forEach(syncAudio);
   refreshGlobalMuteIcon();
 }
@@ -1793,6 +1842,10 @@ const SLOT_TPL = `
 </div>
 <div class="vol-popup">
   <div class="vp-wrap"><input type="range" class="vp-range" min="0" max="1" step="0.01" value="1"></div>
+  <div class="vp-ios">
+    <button class="vp-mute" type="button">取消静音</button>
+    <div class="vp-note">iPhone 同时只能一路出声，音量请用侧键</div>
+  </div>
 </div>`;
 
 let suppressClickUntil = 0;
@@ -1864,6 +1917,7 @@ class Slot {
     this.toolRow = q('.tool-row');
     this.volPopup = q('.vol-popup');
     this.volRange = q('.vp-range');
+    this.volIosBtn = q('.vp-mute');
   }
 
   _bindUi() {
@@ -1889,6 +1943,24 @@ class Slot {
       syncAllAudio();
       clearTimeout(this._idleTimer);
       this.el.classList.remove('idle');
+    };
+
+    /* iOS：滑杆无效，这里只做静音开关；取消静音时这一路直接独占声卡 */
+    if (this.volIosBtn) this.volIosBtn.onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      activateSlot(this);
+      this.muted = !this.muted;
+      if (!this.muted) {
+        state.globalMuted = false;
+        state.soloSlot = this;
+        if (!(this.volume > 0)) this.volume = 1;
+        if (this.volRange) this.volRange.value = this.volume;
+      }
+      syncAllAudio();
+      clearTimeout(this._idleTimer);
+      this.el.classList.remove('idle');
+      this._updateMuteUI();
     };
 
     this.progress.oninput = () => {
@@ -2140,6 +2212,10 @@ class Slot {
   _updateMuteUI() {
     this.muteBtn.innerHTML = this.muted ? ICON.mute : ICON.volume;
     this.muteBtn.classList.toggle('on', this.muted);
+    if (this.volIosBtn) {
+      this.volIosBtn.textContent = this.muted ? '取消静音' : '静音';
+      this.volIosBtn.classList.toggle('on', !this.muted);
+    }
     refreshGlobalMuteIcon();
   }
 
@@ -2367,7 +2443,7 @@ class Slot {
     media.muted = true;
     media.volume = 0;
     /* 网格窗口默认播完循环；主次候选有自己的 loop（mmState.loop），别被这里覆盖 */
-    if (!this.isMmSlot) media.loop = !!state.loop;
+    if (!this.isMmSlot) media.loop = this.el.classList.contains('fs') ? false : !!state.loop;
 
     if (hlsUrl) {
       /* 本地 HLS：清单和分片已经被 buildLocalHls 改写成 blob 地址
@@ -2473,7 +2549,8 @@ class Slot {
       /* 直接换 src 就会隐式重新加载；不要先清空 src 再 load，否则会触发一次假的 error 提示 */
       m.src = url;
     }
-    m.loop = this.isMmSlot ? m.loop : !!state.loop;
+    /* 全屏里换源同样不能带 loop，否则新的这条又进入原地死循环 */
+    m.loop = this.isMmSlot ? m.loop : (this.el.classList.contains('fs') ? false : !!state.loop);
     try { m.currentTime = 0; } catch (e) {}
     this._syncRate();
     if (this.audioCard) this.audioCard.style.display = isAudio ? 'flex' : 'none';
@@ -2611,6 +2688,9 @@ class Slot {
     }
     showCtrl(this);
     this.el.classList.add('fs');
+    /* 全屏里靠 ended 事件换下一路，元素自身 loop 必须先关掉，
+       否则一直原地循环、ended 根本不触发（这就是"全屏只重复这一条"的原因） */
+    if (!this.isMmSlot && this.media) this.media.loop = false;
     /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
        槽位只用 .fs 铺满可视区 —— 安卓 Chrome / 桌面能隐藏地址栏，iOS 自动退化为纯 CSS 铺满 */
     const target = document.documentElement;
@@ -2634,6 +2714,8 @@ class Slot {
 
   exitFullscreen() {
     this.el.classList.remove('fs');
+    /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
+    if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     this._fsReal = false;
     clearInterval(this._fsWatch);
     this._fsWatch = null;
@@ -2700,6 +2782,12 @@ class Slot {
     }
     const n = list.length;
     const i = list.indexOf(this);
+    /* 循环关：播到最后一路就停住，别再绕回第一路 */
+    if (auto && dir > 0 && !state.loop && i === n - 1) {
+      try { this.media.pause(); } catch (e) {}
+      toast('循环已关，停在最后一路');
+      return;
+    }
     const j = (((i < 0 ? 0 : i) + dir) % n + n) % n;
     const next = list[j];
     if (!next || next === this) return;
@@ -2711,6 +2799,9 @@ class Slot {
     this._fsWatch = null;
     state.slots.forEach(s => s.el.classList.remove('active'));
     next.el.classList.add('fs', 'active');
+    /* loop 标记跟着 .fs 走：搬走的那路恢复网格循环，新全屏的那路关掉自身 loop 才能触发 ended */
+    if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
+    if (!next.isMmSlot && next.media) next.media.loop = false;
     state.activeSlot = next;
     state.lastSlot = next;
     /* 换路时不弹控制条：保持收起，等用户点一下再出来 */
@@ -3299,7 +3390,11 @@ function syncFsClass() {
   /* 真全屏被系统手势 / ESC 退出时，把残留的 .fs 一起收掉，避免卡在铺满状态 */
   if (!realFs) {
     (state.slots || []).forEach(s => {
-      if (s._fsReal) { s._fsReal = false; s.el.classList.remove('fs'); }
+      if (s._fsReal) {
+        s._fsReal = false; s.el.classList.remove('fs');
+        /* 被系统手势收掉全屏，循环也要还给这一路 */
+        if (!s.isMmSlot && s.media) s.media.loop = !!state.loop;
+      }
     });
     /* 主次槽位不在 state.slots 里，单独兜一次，别让系统手势退出后残留铺满 */
     const mmFs = document.querySelector('#mmRoot .slot.fs');
