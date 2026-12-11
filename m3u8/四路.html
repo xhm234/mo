@@ -87,6 +87,14 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
+/* ── 铺满补丁（只加这两条，不动任何 JS）────────────────────────────
+   1) iOS 把顶部状态栏高度从视口里扣掉了（852 -> 793），网页又是从屏幕最顶画的，
+      于是底部必然空出那一段。用 env(safe-area-inset-top) 把全屏层往下补出同样的距离，
+      元素正好铺到物理屏幕底边。
+   2) 竖向视频在 393x852 里按原比例只占 699 高，上下各空 76.7pt。全屏里强制铺满裁切，
+      画面才真正填满整屏。 */
+.slot.fs{bottom:calc(-1 * env(safe-area-inset-top,0px))}
+.slot.fs .screen video{object-fit:cover}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
 .screen.rot270 video{transform:rotate(270deg)}
@@ -7721,6 +7729,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满补丁</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
