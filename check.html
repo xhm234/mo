@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>视口体检</title>
+<style>
+  html,body{margin:0;padding:0;background:#ff0000;width:100%;}
+  html{height:100%;}
+  body{height:852px;position:relative;overflow:hidden;}
+  .band{position:absolute;left:0;right:0;}
+  #b0{top:0;height:26px;background:#00ff00;}
+  #b852{top:calc(852px - 26px);height:26px;background:#ffff00;}
+  #b793{top:calc(793px - 13px);height:26px;background:#00ffff;}
+  #bFixed{position:fixed;left:0;right:0;bottom:0;height:26px;background:#0000ff;z-index:5;}
+  #info{position:fixed;left:10px;top:40px;z-index:9;font:600 15px/1.6 -apple-system,sans-serif;
+        color:#fff;background:rgba(0,0,0,.72);padding:12px 14px;border-radius:10px;}
+  #info b{color:#ffd400;font-size:19px;}
+  .tag{position:absolute;right:6px;font:700 12px/1 -apple-system,sans-serif;color:#000;}
+  #t852{top:calc(852px - 40px);}
+  #t793{top:calc(793px - 27px);}
+</style>
+</head>
+<body>
+<div class="band" id="b0"></div>
+<div class="band" id="b852"></div>
+<div class="band" id="b793"></div>
+<div class="tag" id="t852">852pt 线</div>
+<div class="tag" id="t793">793pt 线</div>
+<div id="bFixed"></div>
+<div id="info">
+  内高 <b id="vInner">-</b><br>
+  屏高 <b id="vScreen">-</b><br>
+  可视高 <b id="vVisual">-</b><br>
+  独立 <b id="vSa">-</b><br>
+  红块底 <b id="vRed">852</b>
+</div>
+<script>
+  var h = window.innerHeight, sh = screen.height, vv = (window.visualViewport && window.visualViewport.height) || h;
+  document.getElementById('vInner').textContent = Math.round(h);
+  document.getElementById('vScreen').textContent = Math.round(sh);
+  document.getElementById('vVisual').textContent = Math.round(vv);
+  document.getElementById('vSa').textContent = (navigator.standalone ? '是' : '否');
+  document.getElementById('vRed').textContent = Math.round(document.body.getBoundingClientRect().bottom);
+</script>
+</body>
+</html>
