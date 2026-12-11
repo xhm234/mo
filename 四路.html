@@ -49,7 +49,7 @@ html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
 .slot .vol-popup{display:none!important}
 .slot.audio-on::after{
   content:'';position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:31;
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.92), inset 0 0 26px rgba(255,255,255,.20);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.95);
 }
 .slot.fs.audio-on::after{display:none}
 
@@ -1730,19 +1730,28 @@ function showCtrl(slot) {
   clearTimeout(slot._idleTimer);
   slot._idleTimer = setTimeout(() => slot.el.classList.add('idle'), CONFIG.CTRL_HIDE_MS);
 }
-function activateSlot(slot) {
+function activateSlot(slot, opts) {
   if (!slot) return;
   state.slots.forEach(s => s.el.classList.remove('active'));
   slot.el.classList.add('active');
   state.activeSlot = slot;
   state.lastSlot = slot;
-  showCtrl(slot);
   /* 声音跟着选中走：网格里只有被选中的这一路出声，切过去就把声卡一起带过去 */
-  if (!slot.isMmSlot && state.slots.indexOf(slot) >= 0 && !state.globalMuted && state.soloSlot !== slot) {
+  const takeAudio = !slot.isMmSlot && state.slots.indexOf(slot) >= 0 && !state.globalMuted && state.soloSlot !== slot;
+  if (takeAudio) {
     state.soloSlot = slot;
     if (!(slot.volume > 0)) slot.volume = 1;
     slot.muted = false;
     syncAllAudio();
+  }
+  /* 白框这一路默认不弹控制条：声音和选中都在它身上，工具条只会挡画面。
+     想调它就再点一下画面，控制条会单独出来 4 秒 */
+  const owns = !slot.isMmSlot && state.soloSlot === slot && !state.globalMuted;
+  if (owns && !(opts && opts.keepCtrl)) {
+    clearTimeout(slot._idleTimer);
+    slot.el.classList.add('idle');
+  } else if (!(opts && opts.silent)) {
+    showCtrl(slot);
   }
 }
 function refreshCloseBtn() {
@@ -2058,9 +2067,19 @@ class Slot {
       this._clickTimer = setTimeout(() => {
         this._clickTimer = null;
         const isIdle = this.el.classList.contains('idle');
-        if (isIdle) activateSlot(this);
-        else if (this.isMmSlot) { showCtrl(this); } /* 主次里点已显示的画面：只续时，不立刻收起 */
-        else { clearTimeout(this._idleTimer); this.el.classList.add('idle'); }
+        const owns = !this.isMmSlot && state.soloSlot === this && !state.globalMuted;
+        if (isIdle) {
+          /* 已经是白框那一路：点一下只把控制条叫出来，不动播放 */
+          if (owns) { showCtrl(this); return; }
+          /* 点别的格子：声音和选中一起夺过来；停在结尾的直接从头播，不然点了没反应 */
+          activateSlot(this);
+          if (this.media && !state.globalMuted) safePlaySlot(this);
+        } else if (this.isMmSlot) {
+          showCtrl(this); /* 主次里点已显示的画面：只续时，不立刻收起 */
+        } else {
+          clearTimeout(this._idleTimer);
+          this.el.classList.add('idle');
+        }
       }, CONFIG.CLICK_DELAY_MS);
     });
 
@@ -3498,10 +3517,30 @@ document.addEventListener('ended', e => {
     s._fsStep(1, true);
     return;
   }
+  /* 刚被"复活"的一路立刻又报 ended，是 play() 在结尾处的重放，不算播完，别跳走 */
+  if (s._revivedAt && Date.now() - s._revivedAt < 900) {
+    try { s.media.currentTime = 0; } catch (e) {}
+    return;
+  }
   /* 只有"正在出声"的那一格才触发轮换，其它格子该怎么循环怎么循环 */
   if (state.soloSlot !== s || state.globalMuted) return;
   gridNext(s);
 }, true);
+
+/* 播这一路：如果它停在结尾（轮播留下的停止状态），先回 0 再播。
+   否则 play() 会立刻再触发一次 ended，表现就是"点了没反应、还自己跳到下一格" */
+function safePlaySlot(s) {
+  const m = s && s.media;
+  if (!m) return;
+  try {
+    if (m.ended || (isFinite(m.duration) && m.currentTime >= m.duration - 0.08)) {
+      m.currentTime = 0;
+      s._revivedAt = Date.now();
+    }
+  } catch (e) {}
+  const p = m.play();
+  if (p && p.catch) p.catch(() => {});
+}
 
 /* 网格轮换：把选中和声音交给下一格并让它开始播 */
 function gridNext(from) {
@@ -3511,12 +3550,10 @@ function gridNext(from) {
   const i = list.indexOf(from);
   const next = list[(i + 1) % list.length];
   if (!next || !next.media) return;
+  /* 交棒的那一路明确停住，别留着"疑似在播"的状态 */
+  try { from.media.pause(); } catch (e) {}
   activateSlot(next);
-  try {
-    if (next.media.ended || next.media.currentTime >= (next.media.duration || 1e9) - 0.05) next.media.currentTime = 0;
-  } catch (e) {}
-  const p = next.media.play();
-  if (p && p.catch) p.catch(() => {});
+  safePlaySlot(next);
   refreshWakeLock();
 }
 $('#bPlay').onclick = async () => {
