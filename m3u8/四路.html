@@ -1151,7 +1151,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 06:40';
+const APP_BUILD = '2026-12-12 07:05';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2877,7 +2877,12 @@ class Slot {
     const vv = window.visualViewport;
     const de = document.documentElement;
     let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
-    const standalone = de.classList.contains('standalone') || navigator.standalone === true ||
+    /* iOS 不管是主屏还是 Safari，都会把顶部状态栏那 59pt 从 viewport 里扣掉，
+       但画面实际是从屏幕最顶上开始画的 —— 结果就是底部恰好空出 59pt 黑。
+       所以 iOS 上一律按物理屏高铺，多出来的那点溢出屏幕外被裁掉，视觉上才是真的满 */
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = isIOS || de.classList.contains('standalone') || navigator.standalone === true ||
       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     if (standalone) {
       const sc = window.screen || {};
