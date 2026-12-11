@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0520">
+<meta name="apple-mobile-web-app-title" content="VP0610">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0520</title>
+<title>VP0610</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -36,7 +36,7 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
 /* 主屏幕模式：舞台按测量到的屏幕高度铺满，否则底部会差一条 59pt 黑边 */
-html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
+/* 主屏幕模式曾经按测量高度钉死舞台，多出来的部分落到屏幕外造成底部留白，已撤销 */
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
@@ -1149,7 +1149,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 05:20';
+const APP_BUILD = '2026-12-12 06:10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1748,6 +1748,9 @@ function iosSoloEnforce() {
   state.soloSlot = list.find(s => s.el.classList.contains('active')) || list[0];
 }
 function syncAllAudio() {
+  /* 不在全屏里却还留着"全屏独占声音"的锁 —— 这是"点哪格都没声、只有右上角小喇叭能响"的真凶：
+     computeMute 见到 fsAudioSlot 就只放行那一路，其它全判静音，连新建的选中态也绕不过去 */
+  if (state.fsAudioSlot && !document.querySelector('.slot.fs')) state.fsAudioSlot = null;
   iosSoloEnforce();
   /* 先开新的、再关旧的：反过来做的话，中途会有一瞬"全静音"，iOS 就顺势不再出声 */
   const lead = state.soloSlot;
@@ -2866,18 +2869,12 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    /* 全屏层高度：主屏模式下 innerHeight 报 793、实际能画到 852，所以主屏一律按
-       屏幕尺寸兜底；Safari 里只用可视区，避免把内容顶出屏幕 */
-    const vv = window.visualViewport, sc = window.screen || {};
-    const de = document.documentElement;
-    const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
-    const standalone = de.classList.contains('standalone') || navigator.standalone === true ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-    let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
-    if (standalone) {
-      h = Math.max(h, window.outerHeight || 0, (landscape ? sc.width : sc.height) || 0, sc.availHeight || 0);
-    }
-    if (h > 0) this.el.style.height = Math.round(h) + 'px';
+    /* 回退到 344553 那版的做法：全屏层不写任何内联高度，完全由
+       position:fixed + top/right/bottom/left:0 四边贴 0 决定。
+       之前按屏幕 852 写死高度，元素比可视区高出一截，视频按 852 缩放、
+       底部 59 落到屏幕外，看起来就是"下面没填满"，越改越糟。 */
+    this.el.style.height = '';
+    this.fitRotated();
   }
   /* 进全屏后 iOS 的视口数值会晚一点才稳定，多测几次 */
   _fsSizeRetry() {
@@ -2981,7 +2978,17 @@ class Slot {
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0, dt = Math.max(1, Date.now() - g.t0);
       g = null;
       if (!el.classList.contains('fs')) return;
-      if (dt < 1000 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) { this._fsStep(dx < 0 ? 1 : -1); return; }
+      if (dt < 1000 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        /* 滑完这一下仍然在用户手势里，趁这时候开声最可靠 */
+        const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
+        const i = list.indexOf(this);
+        if (list.length > 1 && i >= 0) {
+          const j = (((i + (dx < 0 ? 1 : -1)) % list.length) + list.length) % list.length;
+          if (list[j]) grabAudio(list[j]);
+        }
+        this._fsStep(dx < 0 ? 1 : -1);
+        return;
+      }
       if (dy >= 100 && dy > Math.abs(dx) * 2) { this.exitFullscreen(); toast('已退出全屏'); }
     }, true);
     el.addEventListener('pointercancel', () => { g = null; }, true);
@@ -3707,6 +3714,8 @@ document.addEventListener('timeupdate', e => {
 /* 手势里的最小动作：只把声音交给这一格，别做选中/控制条那些事 */
 function grabAudio(slot) {
   if (!slot || !slot.media) return;
+  /* 网格里点格子 = 明确的"我要这路出声"，顺手把可能残留的全屏独占锁清掉 */
+  if (!slot.el.classList.contains('fs')) state.fsAudioSlot = null;
   state.globalMuted = false;
   state.soloSlot = slot;
   slot.muted = false;
@@ -7954,7 +7963,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0520 · 构建 05:20</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0610 · 构建 06:10</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
