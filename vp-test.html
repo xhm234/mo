@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>画布测试</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#000;overflow:hidden;font-family:-apple-system,sans-serif}
+#wrap{position:fixed;inset:0}
+.band{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;
+      color:#000;font:700 13px/1 -apple-system,sans-serif;letter-spacing:.5px}
+#info{position:fixed;left:0;right:0;top:0;z-index:9;background:rgba(0,0,0,.82);color:#0f0;
+      font:600 15px/1.7 ui-monospace,monospace;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;
+      text-align:center}
+#tail{position:fixed;left:0;right:0;bottom:0;height:59px;z-index:8;
+      background:repeating-linear-gradient(45deg,#f00 0,#f00 14px,#ff0 14px,#ff0 28px);
+      color:#000;font:700 12px/59px -apple-system,sans-serif;text-align:center}
+</style></head>
+<body>
+<div id="wrap"></div>
+<div id="info">读取中…</div>
+<div id="tail">↑ 这 59px 在不在？</div>
+<script>
+(function(){
+  var w=document.getElementById('wrap');
+  var H=window.innerHeight;
+  var colors=['#ff5a5a','#ffa95a','#ffe45a','#a8ff5a','#5affa9','#5ad4ff','#5a8bff','#a95aff','#ff5ad4','#ffffff'];
+  var step=Math.ceil(H/10);
+  var html='';
+  for(var i=0;i<10;i++){
+    var top=i*step, h=Math.min(step, H-top);
+    if(h<=0) break;
+    html+='<div class="band" style="top:'+top+'px;height:'+h+'px;background:'+colors[i]+'">'+
+          (top+Math.round(h/2))+' px</div>';
+  }
+  w.innerHTML=html;
+  var de=document.documentElement, vv=window.visualViewport;
+  var sa=getComputedStyle(document.body).paddingTop;
+  function txt(){
+    return '内高 '+window.innerHeight+
+      '\n屏高 '+(window.screen?window.screen.height:'-')+
+      '\n可视 '+(vv?Math.round(vv.height):'-')+
+      '\n文档 '+de.clientHeight+
+      '\n独立 '+(navigator.standalone?'是':'否')+
+      '\n模式 '+((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)?'standalone':'browser')+
+      '\n安全区 '+(getComputedStyle(de).getPropertyValue('--x')||'env:'+(vv?'' :'')+sa);
+  }
+  var i=document.getElementById('info');
+  i.textContent=txt();
+  setTimeout(function(){ i.textContent=txt(); },800);
+  setTimeout(function(){ i.textContent=txt(); },2000);
+})();
+</script>
+</body></html>
