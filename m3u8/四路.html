@@ -96,6 +96,10 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 .slot.fs{height:100vh!important;bottom:auto}
 @supports (height:100lvh){.slot.fs{height:100lvh!important}}
 .slot.fs .screen video{object-fit:cover}
+/* 全屏时这一格带了 active 类，把隐藏的工具栏/进度条又显示出来了，白占 89px，
+   画面只剩 763 高（比可视区 793 还少 30）。全屏里控制条本来就是悬浮层，这两条一律隐藏 */
+.slot.fs .tool-row{display:none!important}
+.slot.fs .progress-row{display:none!important}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
 .screen.rot270 video{transform:rotate(270deg)}
@@ -7759,7 +7763,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v3</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v4</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
