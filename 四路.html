@@ -1159,6 +1159,7 @@ const state = {
   filterCount: 0,
   globalMuted: true,
   fsAudioSlot: null,
+  userPaused: false,
   modalTarget: null,
   moreTarget: null,
   drag: null,
@@ -1169,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 02:30';
+const APP_BUILD = '2026-12-12 03:00';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3718,6 +3719,7 @@ setInterval(() => {
 }, 900);
 
 $('#bPlay').onclick = async () => {
+  state.userPaused = false;
   /* 主次模式：只主窗一路有控制权，按钮控制主窗，不动网格槽位 */
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.play()) { refreshWakeLock(); return; }
@@ -3731,9 +3733,30 @@ $('#bPlay').onclick = async () => {
   if (bad) toast(bad + ' 路未能自动播放，请点一下对应画面');
   refreshWakeLock();
 };
+
+/* 六路常驻播放巡检：白框以外的每一路必须一直在播。
+   iOS 在切格、切音频、省电时会悄悄把别的 video 停下来，
+   只靠 ended 那一瞬间点一次 play() 拉不回来，这里每 1.5 秒兜一次。
+   用户主动按了「全部暂停」时不干预。 */
+setInterval(() => {
+  if (state.userPaused) return;
+  (state.slots || []).forEach(s => {
+    if (!s.media || s.isMmSlot) return;
+    if (s === state.soloSlot) return;                       /* 白框那一路由交棒逻辑管 */
+    if (s.el.classList.contains('fs')) return;
+    s.media.loop = true;
+    if (s.media.paused) {
+      if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
+      const p = s.media.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  });
+}, 1500);
+
 $('#bPause').onclick = () => {
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.pause()) { refreshWakeLock(); return; }
+  state.userPaused = true;
   state.slots.forEach(s => { if (s.media) s.media.pause(); });
   refreshWakeLock();
 };
@@ -7803,7 +7826,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v21 循环恒开</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v22 常驻巡检</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -7820,7 +7843,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var act=actEl?slots.indexOf(actEl)+1:0;
     var solo=soloEl?slots.indexOf(soloEl)+1:0;
     el.style.display='block';
-    el.textContent='白框:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' vol:'+v.volume.toFixed(2)+' pause:'+(v.paused?1:0)+' loop:'+(v.loop?1:0)+' t:'+v.currentTime.toFixed(0);
+    var stopped=0;
+    slots.forEach(function(s){ if(s===host) return; var vv=s.querySelector('video'); if(vv && vv.paused) stopped++; });
+    el.textContent='白框:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' vol:'+v.volume.toFixed(2)+' t:'+v.currentTime.toFixed(0)+' 停:'+stopped;
   },400);
 })();
 </script>
