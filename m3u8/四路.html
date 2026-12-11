@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 03:00';
+const APP_BUILD = '2026-12-12 03:30';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2864,6 +2864,7 @@ class Slot {
         else this._fsReal = true;
       } catch (e) {}
     }
+    this._applyFsFit();
     this._bindFsGestures();
     this._bindFsWatch();
     this._syncFsUi();
@@ -2875,9 +2876,24 @@ class Slot {
     this._fsSizeRetry();
   }
 
+  /* 全屏默认铺满：竖屏视频在 852 高的全屏里会留一条黑边，先按裁切铺满，
+     想看完整画面点「完整显示」即可，退出全屏会还原进全屏前的设置 */
+  _applyFsFit() {
+    if (this._fsFitPrev === undefined) this._fsFitPrev = this.fitCover;
+    this.fitCover = true;
+    this.screen.classList.add('cover');
+    this.fitRotated();
+  }
+
   exitFullscreen() {
     this.el.classList.remove('fs');
     this.el.style.height = '';
+    if (this._fsFitPrev !== undefined) {
+      this.fitCover = !!this._fsFitPrev;
+      this.screen.classList.toggle('cover', this.fitCover);
+      this._fsFitPrev = undefined;
+      this.fitRotated();
+    }
     /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     this._fsReal = false;
@@ -2973,6 +2989,7 @@ class Slot {
     this.el.style.height = '';
     next.el.classList.add('fs', 'active');
     next._applyFsSize();
+    next._applyFsFit();
     /* loop 标记跟着 .fs 走：搬走的那路恢复网格循环，新全屏的那路关掉自身 loop 才能触发 ended */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     if (!next.isMmSlot && next.media) next.media.loop = false;
