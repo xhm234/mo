@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 00:55';
+const APP_BUILD = '2026-12-12 01:15';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1228,7 +1228,8 @@ function syncGridLoop() {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
     /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
-    s.media.loop = (s === owner) ? false : !!state.loop;
+    /* 全屏里其它路只是背景，必须一直转：不受"循环"开关影响，否则交棒出来的上一路会停 */
+    s.media.loop = (s === owner) ? false : (document.querySelector('.slot.fs') ? true : !!state.loop);
     /* 全屏里，被挤出来的上一路也要接着循环，不能停在最后一帧 */
     if (s !== owner && state.loop && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
@@ -1686,6 +1687,7 @@ function fsAudioLock(slot) {
      再锁一次反而会让 syncAudio 判成不可出声，把主窗也静掉 */
   if (slot && slot.isMmSlot) { state.fsAudioSlot = null; syncAllAudio(); return; }
   state.fsAudioSlot = slot || null;
+  try{ window.__dbgLock = slot ? (slot.index+1) : 'none'; }catch(e){}
   /* 交棒过来的这一路，先把"静音/待点击"的痕迹当场清掉再交给 syncAudio 判断。
      以前只在别处改，交棒那一刻它身上还留着 muted=true / need-tap，
      结果画面到了、声音没到，非得点右上角小喇叭才响 */
@@ -7796,7 +7798,22 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v17 交棒不暂停</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v18 声音诊断</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+
+<script>
+(function(){
+  var el=document.getElementById('dbgTag');
+  setInterval(function(){
+    if(!el) return;
+    var fs=document.querySelector('.slot.fs');
+    if(!fs){ el.style.display='none'; return; }
+    var v=fs.querySelector('video');
+    if(!v){ el.style.display='none'; return; }
+    el.style.display='block';
+    el.textContent='mute:'+(v.muted?1:0)+' vol:'+(v.volume).toFixed(2)+' pause:'+(v.paused?1:0)+' t:'+v.currentTime.toFixed(0)+' 锁:'+(window.__dbgLock||'-');
+  },400);
+})();
+</script>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
