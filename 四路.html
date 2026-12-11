@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 00:35';
+const APP_BUILD = '2026-12-12 00:55';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1219,13 +1219,17 @@ function setLoopAll(v) {
 /* 网格里的循环：出声那一格不自己循环（它播完要轮到下一格），其余格子按开关走；
    全屏那一路永远不许自带 loop，否则 ended 不触发，切不了下一路 */
 function syncGridLoop() {
-  const owner = (!state.globalMuted && state.soloSlot && (state.slots || []).indexOf(state.soloSlot) >= 0) ? state.soloSlot : null;
+  /* 全屏里没有"网格白框"这回事：白框就是当前全屏那一路。
+     以前这里仍按 soloSlot 找 owner，结果被交棒挤出来的上一路还挂着"白框不开循环"的身份，
+     播到结尾就停在那儿——表现就是"白框跳走以后，前一个视频停了" */
+  const inFs = !!document.querySelector('.slot.fs');
+  const owner = (!inFs && !state.globalMuted && state.soloSlot && (state.slots || []).indexOf(state.soloSlot) >= 0) ? state.soloSlot : null;
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
     /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
     s.media.loop = (s === owner) ? false : !!state.loop;
-    /* 不是白框、又卡在结尾的：让它接着循环，别停在最后一帧 */
+    /* 全屏里，被挤出来的上一路也要接着循环，不能停在最后一帧 */
     if (s !== owner && state.loop && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
       const p = s.media.play();
@@ -3002,6 +3006,16 @@ class Slot {
     next._bindFsWatch();
     next._syncFsUi();
     next._fsPlay();
+    /* 有的机型在 ended 回调里把 muted 设成 false 会被吃掉一次，这里补两次确认 */
+    [0, 120, 400].forEach(ms => setTimeout(() => {
+      try {
+        if (!next.media) return;
+        if (document.querySelector('.slot.fs') !== next.el) return;
+        if (state.globalMuted) return;
+        next.media.muted = false;
+        next.media.volume = Math.max(0.001, Math.min(1, next.volume || 1));
+      } catch (e) {}
+    }, ms));
     requestAnimationFrame(() => { next.fitRotated(); next._syncBg(); });
   }
 
@@ -7782,7 +7796,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v16 声音交棒</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v17 交棒不暂停</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
