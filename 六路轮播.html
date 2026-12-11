@@ -5,38 +5,41 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>六路轮播 v2 带日志</title>
+<title>六路本地 MP4 轮播 v3</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,sans-serif;overflow:hidden}
-#bar{position:fixed;left:0;right:0;top:0;z-index:20;background:#161616;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;display:flex;gap:6px}
-#bar input{flex:1;min-width:0;background:#242424;border:1px solid #3a3a3a;color:#0ff;border-radius:6px;padding:7px;font:11px ui-monospace,monospace}
-#bar button{padding:0 11px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:12px;white-space:nowrap}
-#bar button.gray{background:#3a3a3a;color:#ddd}
-#grid{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 48px);bottom:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:2px;padding:2px}
+#bar{position:fixed;left:0;right:0;top:0;z-index:20;background:#161616;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;display:flex;flex-wrap:wrap;gap:6px}
+#bar input{flex:1 1 100%;min-width:0;background:#242424;border:1px solid #3a3a3a;color:#0ff;border-radius:6px;padding:7px;font:11px ui-monospace,monospace}
+#bar button{flex:1 1 30%;padding:9px 6px;border:0;border-radius:6px;background:#2f2f2f;color:#ddd;font-weight:600;font-size:12px;white-space:nowrap}
+#bar button.go{background:#0ff;color:#000;font-weight:700}
+#file{display:none}
+#grid{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 82px);bottom:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:2px;padding:2px}
 .slot{position:relative;overflow:hidden;background:#0a0a0a;border:1px solid #2c2c2c}
 .slot.cur{border-color:#fff}
 .slot video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
-.slot .n{position:absolute;left:3px;top:3px;font:10px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.6);padding:2px 4px;border-radius:3px;pointer-events:none}
+.slot .n{position:absolute;left:3px;top:3px;font:10px/1.25 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.65);padding:2px 4px;border-radius:3px;pointer-events:none;max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #voice{position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none}
 #hud{position:fixed;left:4px;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 3px);z-index:20;font:10px/1.4 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.72);padding:4px 6px;border-radius:5px;white-space:pre;pointer-events:none}
-#logBox{position:fixed;inset:0;z-index:60;background:#000e;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#logBox{position:fixed;inset:0;z-index:60;background:#000f;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
 #logBox.show{display:flex}
-#logText{flex:1;width:100%;background:#0a0a0a;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;-webkit-user-select:text;user-select:text;white-space:pre;overflow:auto;resize:none}
+#logText{flex:1;width:100%;background:#080808;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;-webkit-user-select:text;user-select:text;white-space:pre;overflow:auto;resize:none}
 #logBar{display:flex;gap:6px;padding-top:8px}
-#logBar button{flex:1;padding:11px 6px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
+#logBar button{flex:1;padding:12px 5px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
 #logBar button.gray{background:#333;color:#ddd}
 </style>
 </head>
 <body>
 <div id="bar">
-  <input id="urls" placeholder="粘贴 m3u8 地址，多个用空格或换行分隔；只填一个则六格共用">
-  <button id="go">加载</button>
-  <button id="bLog" class="gray">日志</button>
+  <button id="pick" class="go">选择本地 MP4（可多选，按顺序进格）</button>
+  <input id="urls" placeholder="或者在里粘贴 m3u8 地址（空格分隔），用下面的按钮加载">
+  <button id="go">加载地址</button>
+  <button id="bLog">日志</button>
 </div>
 <div id="grid"></div>
 <video id="voice" playsinline webkit-playsinline></video>
-<div id="hud">等加载</div>
+<div id="hud">等选择文件</div>
+<input type="file" id="file" accept="video/mp4,video/quicktime,video/*" multiple>
 
 <div id="logBox">
   <textarea id="logText" readonly spellcheck="false"></textarea>
@@ -58,8 +61,9 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   var cur = -1;
   var voiceHls = null;
   var voiceUrl = '';
+  var lastFiles = [];
 
-  /* ============ 日志 ============ */
+  /* ================= 日志 ================= */
   var LOG = [];
   var T0 = 0;
   var logOpen = false;
@@ -71,7 +75,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   }
   function log(msg){
     LOG.push(stamp() + 's ' + msg);
-    if (LOG.length > 900) LOG.shift();
+    if (LOG.length > 1200) LOG.shift();
     dirty = true;
   }
   function renderLog(){
@@ -83,9 +87,9 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   }
   setInterval(function(){ if (dirty) renderLog(); }, 700);
 
-  /* ============ 播放 ============ */
+  /* ================= 装载 ================= */
   function attach(video, url, tag){
-    if (window.Hls && Hls.isSupported()){
+    if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()){
       var h = new Hls({ maxBufferLength: 16 });
       h.on(Hls.Events.ERROR, function(ev, data){
         log(tag + ' hls ' + (data.fatal ? 'FATAL ' : '') + data.type + '/' + data.details);
@@ -98,12 +102,11 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     return null;
   }
 
-  /* 声音通道：网格六路永远静音，声音由这个隐藏播放器单独出 */
   function voicePlay(idx, fromZero){
     var s = slots[idx];
     if (!s) return;
     var v = $('#voice');
-    log('VOICE 请求 L' + (idx + 1) + (fromZero ? ' 从头' : ' 续接'));
+    log('VOICE 请求 L' + (idx + 1) + (fromZero ? ' 从头' : ' 续接') + ' 时长=' + (isFinite(s.video.duration) ? s.video.duration.toFixed(1) : '?'));
     if (voiceUrl !== s.url){
       if (voiceHls){ try{ voiceHls.destroy(); }catch(e){} voiceHls = null; }
       try{ v.pause(); }catch(e){}
@@ -114,7 +117,6 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       v.muted = false;
       v.volume = 1;
       voiceHls = attach(v, s.url, 'VOICE');
-      log('VOICE 换源完成');
     }
     v.muted = false;
     v.volume = 1;
@@ -150,30 +152,42 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     voicePlay(idx, fromZero);
   }
 
-  function build(){
-    var raw = $('#urls').value.split(/[\s,，]+/).filter(Boolean);
-    if (!raw.length){ alert('先粘贴 m3u8 地址'); return; }
-    try{ localStorage.setItem('six.urls', $('#urls').value); }catch(e){}
-
-    LOG = []; T0 = 0; logOpen = false;
-    $('#logBox').classList.remove('show');
-    log('==== 新一次加载 ====');
-    log('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
-    log('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
-    log('Hls=' + (window.Hls ? '有' : '无') + ' 原生HLS=' + (document.createElement('video').canPlayType('application/vnd.apple.mpegurl') || '无'));
-    log('地址: ' + raw.join(' , ').slice(0, 400));
-
+  function clearAll(){
     slots.forEach(function(s){
       if (s.hls){ try{ s.hls.destroy(); }catch(e){} }
       try{ s.video.pause(); }catch(e){}
       s.video.removeAttribute('src');
       try{ s.video.load(); }catch(e){}
+      if (s.revoke) { try{ URL.revokeObjectURL(s.url); }catch(e){} }
     });
     slots = [];
+    cur = -1;
+    if (voiceHls){ try{ voiceHls.destroy(); }catch(e){} voiceHls = null; }
+    var v = $('#voice');
+    try{ v.pause(); }catch(e){}
+    v.removeAttribute('src');
+    try{ v.load(); }catch(e){}
+    voiceUrl = '';
+  }
+
+  /* sources: [{url, name, size}] */
+  function build(sources){
+    if (!sources.length){ alert('没有可播放的源'); return; }
+    LOG = []; T0 = 0; logOpen = false;
+    $('#logBox').classList.remove('show');
+    log('==== 新一次加载 ====');
+    log('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
+    log('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
+    log('源数量 ' + sources.length + (sources.length < N ? '（不足 6 个，循环复用）' : ''));
+    sources.forEach(function(s, i){
+      log('源' + (i + 1) + ' ' + s.name + ' ' + (s.size ? (s.size / 1048576).toFixed(2) + 'MB' : '') + ' ' + (s.url.length > 40 ? 'blob' : s.url));
+    });
+
+    clearAll();
     var grid = $('#grid');
     grid.innerHTML = '';
     for (var i = 0; i < N; i++){
-      var url = raw[i % raw.length];
+      var src = sources[i % sources.length];
       var d = document.createElement('div');
       d.className = 'slot';
       var v = document.createElement('video');
@@ -185,34 +199,58 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       v.preload = 'auto';
       var n = document.createElement('div');
       n.className = 'n';
-      n.textContent = String(i + 1);
+      n.textContent = (i + 1) + ' ' + src.name;
       d.appendChild(v); d.appendChild(n);
       grid.appendChild(d);
-      var s = { el: d, video: v, url: url, hls: null };
+      var s = { el: d, video: v, url: src.url, hls: null, name: src.name, revoke: false };
       slots.push(s);
-      s.hls = attach(v, url, 'L' + (i + 1));
-      (function(idx, video){
+      s.hls = attach(v, src.url, 'L' + (i + 1));
+      (function(idx, video, name){
         d.addEventListener('click', function(){ setCur(idx, true); });
+        video.addEventListener('loadedmetadata', function(){
+          log('L' + (idx + 1) + ' meta ' + name + ' 时长=' + video.duration.toFixed(2) +
+              's ' + video.videoWidth + 'x' + video.videoHeight +
+              ' 音轨=' + (video.webkitAudioDecodedByteCount === undefined ? '?' : 'ok'));
+        });
         video.addEventListener('ended', function(){
-          log('L' + (idx + 1) + ' ended t=' + video.currentTime.toFixed(1));
+          log('L' + (idx + 1) + ' ended t=' + video.currentTime.toFixed(2) + ' dur=' + video.duration.toFixed(2));
           if (cur !== idx) return;
           setCur((idx + 1) % N, true);
         });
-        ['play','playing','pause','waiting','stalled','error','loadedmetadata','emptied','suspend'].forEach(function(ev){
+        ['play','playing','pause','waiting','stalled','error','emptied','abort'].forEach(function(ev){
           video.addEventListener(ev, function(){
             log('L' + (idx + 1) + ' ' + ev + ' t=' + video.currentTime.toFixed(1) +
                 ' rs=' + video.readyState + (ev === 'error' && video.error ? ' code=' + video.error.code : ''));
           });
         });
-      })(i, v);
+      })(i, v, src.name);
       var pr = v.play();
       if (pr && pr.then) pr.catch(function(e){ log('L' + (i + 1) + ' 初始 play 被拒 ' + (e && e.name)); });
     }
-    cur = -1;
     setCur(0, true);
   }
 
-  /* ============ 读数 ============ */
+  /* ================= 入口 ================= */
+  $('#pick').addEventListener('click', function(){ $('#file').click(); });
+
+  $('#file').addEventListener('change', function(e){
+    var files = [].slice.call(e.target.files || []);
+    if (!files.length) return;
+    lastFiles = files;
+    var sources = files.map(function(f){
+      return { url: URL.createObjectURL(f), name: f.name, size: f.size };
+    });
+    build(sources);
+    e.target.value = '';
+  });
+
+  $('#go').addEventListener('click', function(){
+    var raw = $('#urls').value.split(/[\s,，]+/).filter(Boolean);
+    if (!raw.length){ alert('先粘贴地址，或者点上面的按钮选本地 MP4'); return; }
+    build(raw.map(function(u, i){ return { url: u, name: 'URL' + (i + 1), size: 0 }; }));
+  });
+
+  /* ================= 读数 ================= */
   setInterval(function(){
     if (!slots.length) return;
     var parts = slots.map(function(s, i){
@@ -224,7 +262,6 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       (s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
   }, 500);
 
-  /* 每 3 秒采样一次全部窗口状态，解码帧数 f 不变就说明这一路被系统挂起 */
   setInterval(function(){
     if (!slots.length) return;
     var line = 'tick ';
@@ -238,10 +275,10 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     var vfc = (typeof vv.webkitDecodedFrameCount === 'number') ? vv.webkitDecodedFrameCount : -1;
     line += 'VOC{t=' + vv.currentTime.toFixed(1) + ' f=' + vfc + ' p=' + (vv.paused ? 1 : 0) + '}';
     log(line);
-    try{ localStorage.setItem('six.log', JSON.stringify(LOG.slice(-400))); }catch(e){}
+    try{ localStorage.setItem('six.log', JSON.stringify(LOG.slice(-500))); }catch(err){}
   }, 3000);
 
-  /* ============ 日志面板 ============ */
+  /* ================= 日志面板 ================= */
   $('#bLog').addEventListener('click', function(){
     log('==== 打开日志面板 ====');
     logOpen = true;
@@ -256,10 +293,10 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     var t = $('#logText');
     t.focus(); t.setSelectionRange(0, t.value.length);
     var ok = false;
-    try{ ok = document.execCommand('copy'); }catch(e){}
+    try{ ok = document.execCommand('copy'); }catch(err){}
     if (navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(t.value)
-        .then(function(){ alert('已复制 ' + LOG.length + ' 行'); })
+        .then(function(){ alert('已复制 ' + LOG.length + ' 行，发给我就行'); })
         .catch(function(){ alert(ok ? '已复制' : '复制失败，请长按全选手动复制'); });
     } else {
       alert(ok ? '已复制 ' + LOG.length + ' 行' : '复制失败，请长按全选手动复制');
@@ -275,15 +312,9 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   });
   $('#bClear').addEventListener('click', function(){
     LOG = []; T0 = 0;
-    try{ localStorage.removeItem('six.log'); }catch(e){}
+    try{ localStorage.removeItem('six.log'); }catch(err){}
     renderLog();
   });
-
-  $('#go').addEventListener('click', build);
-  try{
-    var sv = localStorage.getItem('six.urls');
-    if (sv) $('#urls').value = sv;
-  }catch(e){}
 })();
 </script>
 </body>
