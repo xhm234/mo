@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 00:10';
+const APP_BUILD = '2026-12-12 00:35';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1667,7 +1667,10 @@ function computeMute(s) {
   /* 全局静音最优先：按了工具栏那个喇叭，就是全部都不许响 */
   if (state.globalMuted) return true;
   /* 全屏独占声音：只留全屏那一路，其它一律静音；退出全屏这个标记一清就自动恢复原状 */
-  if (state.fsAudioSlot) return s !== state.fsAudioSlot || s.muted;
+  /* 全屏里只认"当前锁定的这一路"，不再叠加它自己的 muted 标志。
+     以前这里是 `|| s.muted`，只要这一格曾经被静过，交棒过来仍判静音，
+     表现就是"画面切过来了、但没声音，得点右上角小喇叭" */
+  if (state.fsAudioSlot) return s !== state.fsAudioSlot;
   if (mmAudioActive && !s.isMmSlot) return true;
   /* 网格里只有"当前选中的那一路"出声，其余全部静音（滑到哪路就响哪路） */
   if (state.soloSlot) return s !== state.soloSlot;
@@ -1679,6 +1682,20 @@ function fsAudioLock(slot) {
      再锁一次反而会让 syncAudio 判成不可出声，把主窗也静掉 */
   if (slot && slot.isMmSlot) { state.fsAudioSlot = null; syncAllAudio(); return; }
   state.fsAudioSlot = slot || null;
+  /* 交棒过来的这一路，先把"静音/待点击"的痕迹当场清掉再交给 syncAudio 判断。
+     以前只在别处改，交棒那一刻它身上还留着 muted=true / need-tap，
+     结果画面到了、声音没到，非得点右上角小喇叭才响 */
+  if (slot) {
+    slot.muted = false;
+    if (slot.el) slot.el.classList.remove('need-tap');
+    try {
+      if (slot.media) {
+        slot.media.muted = false;
+        slot.media.volume = Math.max(0.001, Math.min(1, slot.volume || 1));
+        if (slot.media.paused) { const p = slot.media.play(); if (p && p.catch) p.catch(() => {}); }
+      }
+    } catch (e) {}
+  }
   syncAllAudio();
 }
 function fsAudioUnlock() {
@@ -1751,6 +1768,9 @@ function iosSoloEnforce() {
   state.soloSlot = list.find(s => s.el.classList.contains('active')) || list[0];
 }
 function syncAllAudio() {
+  /* 不在全屏里就不该留着全屏独占锁：残留会让网格里除那一路之外全部被判静音，
+     表现就是"退出全屏后别的格子怎么点都没声音" */
+  if (state.fsAudioSlot && !document.querySelector('.slot.fs')) state.fsAudioSlot = null;
   iosSoloEnforce();
   state.slots.forEach(syncAudio);
   refreshGlobalMuteIcon();
@@ -7762,7 +7782,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v15 完整显示</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v16 声音交棒</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
