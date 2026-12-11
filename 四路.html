@@ -97,7 +97,7 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
       画面才真正填满整屏。 */
 .slot.fs{height:100vh!important;bottom:auto}
 @supports (height:100lvh){.slot.fs{height:100lvh!important}}
-/* 全屏不再强制裁切：保持「完整显示」，上下由底图填充，不拉伸不变形 */
+.slot.fs .screen video{object-fit:cover}
 /* 全屏时这一格带了 active 类，把隐藏的工具栏/进度条又显示出来了，白占 89px，
    画面只剩 763 高（比可视区 793 还少 30）。全屏里控制条本来就是悬浮层，这两条一律隐藏 */
 .slot.fs .tool-row{display:none!important}
@@ -1168,7 +1168,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-11 22:40';
+const APP_BUILD = '2026-12-11 22:50';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -7761,7 +7761,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v9 底图铺满</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v10 回到铺满</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
