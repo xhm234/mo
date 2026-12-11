@@ -3,10 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,shrink-to-fit=no,viewport-fit=cover,minimum-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <!-- 与 vp-test 一致：内容覆盖状态栏，画布按整屏计算 -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-title" content="Video player">
 <!-- 刻意不挂 manifest：一旦有了 manifest，iOS 就按它的 display(standalone) 算视口，
@@ -1168,7 +1166,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-11 23:05';
+const APP_BUILD = '2026-12-11 23:20';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -7761,7 +7759,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v11 照抄豆包</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v12 去掉apple标签</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
