@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0640">
+<meta name="apple-mobile-web-app-title" content="VP0705">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0640</title>
+<title>VP0705</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -1150,7 +1150,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 06:40';
+const APP_BUILD = '2026-12-12 07:05';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2876,7 +2876,12 @@ class Slot {
     const vv = window.visualViewport;
     const de = document.documentElement;
     let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
-    const standalone = de.classList.contains('standalone') || navigator.standalone === true ||
+    /* iOS 不管是主屏还是 Safari，都会把顶部状态栏那 59pt 从 viewport 里扣掉，
+       但画面实际是从屏幕最顶上开始画的 —— 结果就是底部恰好空出 59pt 黑。
+       所以 iOS 上一律按物理屏高铺，多出来的那点溢出屏幕外被裁掉，视觉上才是真的满 */
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = isIOS || de.classList.contains('standalone') || navigator.standalone === true ||
       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     if (standalone) {
       const sc = window.screen || {};
@@ -7974,7 +7979,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 10px/1 -apple-system,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.45);padding:3px 6px;border-radius:6px;pointer-events:none;letter-spacing:.3px}</style><div id="verTag">VP0640 · 构建 06:40</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">VP0705 · 构建 07:05</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
