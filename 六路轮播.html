@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>六路本地 MP4 轮播 v5</title>
+<title>六路本地 MP4 轮播 v6</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,sans-serif;overflow:hidden}
@@ -40,7 +40,6 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   <button id="bLog">日志</button>
 </div>
 <div id="grid"></div>
-<video id="voice" playsinline webkit-playsinline></video>
 <div id="hud">等选择文件</div>
 <div id="unlock"><button id="bUnlock">点这里开始出声</button></div>
 <input type="file" id="file" accept="video/mp4,video/quicktime,video/*" multiple>
@@ -63,8 +62,6 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
   var N = 6;
   var slots = [];
   var cur = -1;
-  var voiceHls = null;
-  var voiceUrl = '';
   var lastFiles = [];
 
   /* ================= 日志 ================= */
@@ -106,33 +103,103 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     return null;
   }
 
+  /* ---------- 双通道声音：一个在播，一个提前装好下一路 ----------
+     单通道换源要重新建解码管道，实测要 0.6~1 秒，画面切了声音还没来。
+     两个通道交替就能做到切换即有声，顺带加 160ms 淡入淡出。 */
+  function mkVoice(){
+    var v = document.createElement('video');
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.muted = true;
+    v.loop = false;
+    v.preload = 'auto';
+    v.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
+    return v;
+  }
+  var voices = [];
+  var liveVoice = -1;
+
+  function voiceLoad(el, url, tag){
+    if (el.dataset.url === url) return;
+    if (el._hls){ try{ el._hls.destroy(); }catch(e){} el._hls = null; }
+    try{ el.pause(); }catch(e){}
+    el.removeAttribute('src');
+    try{ el.load(); }catch(e){}
+    el.dataset.url = url;
+    if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()){
+      var h = new Hls({ maxBufferLength: 16 });
+      h.loadSource(url);
+      h.attachMedia(el);
+      el._hls = h;
+    } else {
+      el.src = url;
+    }
+    log(tag + ' 装源');
+  }
+
+  function fade(el, from, to, ms, done){
+    var t0 = performance.now();
+    function step(){
+      var k = Math.min(1, (performance.now() - t0) / ms);
+      try{ el.volume = Math.max(0, Math.min(1, from + (to - from) * k)); }catch(e){}
+      if (k < 1) requestAnimationFrame(step);
+      else if (done) done();
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* 把某一路装到备用通道并静音播着，等切换时直接用 */
+  function armSpare(idx){
+    var s = slots[idx];
+    if (!s || liveVoice < 0) return;
+    var sp = voices[liveVoice === 0 ? 1 : 0];
+    voiceLoad(sp, s.url, 'VOICE备用');
+    sp.muted = true;
+    sp.volume = 0;
+    var p = sp.play();
+    if (p && p.catch) p.catch(function(){});
+  }
+
   function voicePlay(idx, fromZero){
     var s = slots[idx];
     if (!s) return;
-    var v = $('#voice');
-    log('VOICE 请求 L' + (idx + 1) + (fromZero ? ' 从头' : ' 续接') + ' 时长=' + (isFinite(s.video.duration) ? s.video.duration.toFixed(1) : '?'));
-    if (voiceUrl !== s.url){
-      if (voiceHls){ try{ voiceHls.destroy(); }catch(e){} voiceHls = null; }
-      try{ v.pause(); }catch(e){}
-      v.removeAttribute('src');
-      try{ v.load(); }catch(e){}
-      voiceUrl = s.url;
-      v.loop = false;
-      v.muted = false;
-      v.volume = 1;
-      voiceHls = attach(v, s.url, 'VOICE');
+    if (!voices.length) { voices = [mkVoice(), mkVoice()]; liveVoice = -1; }
+
+    if (liveVoice < 0){
+      /* 第一次：直接用 0 号通道 */
+      liveVoice = 0;
+      var v0 = voices[0];
+      voiceLoad(v0, s.url, 'VOICE');
+      v0.muted = false;
+      v0.volume = 0;
+      try{ v0.currentTime = 0; }catch(e){}
+      var p0 = v0.play();
+      if (p0 && p0.then) p0.then(function(){ log('VOICE play ok'); fade(v0, 0, 1, 160); })
+        .catch(function(e){ log('VOICE play 被拒 ' + (e && e.name)); showUnlock(true); });
+      armSpare((idx + 1) % N);
+      return;
     }
-    v.muted = false;
-    v.volume = 1;
+
+    var oldEl = voices[liveVoice];
+    var newIdx = liveVoice === 0 ? 1 : 0;
+    var newEl = voices[newIdx];
     var target = fromZero ? 0 : s.video.currentTime;
-    var pr = v.play();
-    if (pr && pr.then) {
-      pr.then(function(){ log('VOICE play ok'); })
-        .catch(function(e){ log('VOICE play 被拒 ' + (e && e.name) + ' / ' + ((e && e.message) || '')); });
-    }
-    try{
-      if (Math.abs(v.currentTime - target) > 0.6) v.currentTime = Math.max(0, target);
-    }catch(e){}
+
+    log('VOICE 切到 L' + (idx + 1) + (fromZero ? ' 从头' : ' 续接') + ' 备用已就绪=' + (newEl.readyState >= 2 ? '是' : '否'));
+    voiceLoad(newEl, s.url, 'VOICE');
+    newEl.muted = false;
+    newEl.volume = 0;
+    try{ newEl.currentTime = Math.max(0, target); }catch(e){}
+    var p = newEl.play();
+    if (p && p.then) p.then(function(){ log('VOICE play ok'); }).catch(function(e){ log('VOICE play 被拒 ' + (e && e.name)); showUnlock(true); });
+
+    fade(newEl, 0, 1, 160);
+    fade(oldEl, oldEl.volume || 1, 0, 140, function(){ oldEl.muted = true; });
+
+    liveVoice = newIdx;
+    setTimeout(function(){ armSpare((idx + 1) % N); }, 250);
   }
 
   /* 把这一路重新拉起来：ended 就拨回开头，paused 就 play。
@@ -195,12 +262,14 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     });
     slots = [];
     cur = -1;
-    if (voiceHls){ try{ voiceHls.destroy(); }catch(e){} voiceHls = null; }
-    var v = $('#voice');
-    try{ v.pause(); }catch(e){}
-    v.removeAttribute('src');
-    try{ v.load(); }catch(e){}
-    voiceUrl = '';
+    voices.forEach(function(v){
+      if (v._hls){ try{ v._hls.destroy(); }catch(e){} v._hls = null; }
+      try{ v.pause(); }catch(e){}
+      v.removeAttribute('src');
+      v.dataset.url = '';
+      try{ v.load(); }catch(e){}
+    });
+    liveVoice = -1;
   }
 
   /* sources: [{url, name, size}] */
@@ -208,7 +277,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     if (!sources.length){ alert('没有可播放的源'); return; }
     LOG = []; T0 = 0; logOpen = false;
     $('#logBox').classList.remove('show');
-    log('==== 新一次加载 v5 ====');
+    log('==== 新一次加载 v6 ====');
     log('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
     log('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
     log('源数量 ' + sources.length + (sources.length < N ? '（不足 6 个，循环复用）' : ''));
@@ -299,10 +368,10 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     var parts = slots.map(function(s, i){
       return (i + 1) + ':' + Math.floor(s.video.currentTime) + (s.video.paused ? 'x' : '');
     });
-    var v = $('#voice');
+    var v = liveVoice >= 0 ? voices[liveVoice] : null;
     var s = slots[cur];
-    $('#hud').textContent = 'v5  当前:' + (cur + 1) + '   嗓:' + (v.paused ? '停' : '播') + ' 差:' +
-      (s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
+    $('#hud').textContent = 'v6  当前:' + (cur + 1) + '   嗓:' + (!v ? '无' : (v.paused ? '停' : '播')) + ' 差:' +
+      (v && s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
   }, 500);
 
   /* 主窗交棒：不看 ended，剩 0.15 秒就切走。
@@ -359,8 +428,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
       line += 'L' + (i + 1) + '{t=' + v.currentTime.toFixed(1) + ' p=' + (v.paused ? 1 : 0) +
               ' e=' + (v.ended ? 1 : 0) + ' m=' + (v.muted ? 1 : 0) + ' rs=' + v.readyState + '} ';
     });
-    var vv = $('#voice');
-    line += 'VOC{t=' + vv.currentTime.toFixed(1) + ' p=' + (vv.paused ? 1 : 0) + '}';
+    var vv = liveVoice >= 0 ? voices[liveVoice] : null;
+    line += 'VOC{' + (vv ? ('t=' + vv.currentTime.toFixed(1) + ' p=' + (vv.paused ? 1 : 0) + ' v=' + vv.volume.toFixed(2)) : '-') + '}';
     log(line);
     try{ localStorage.setItem('six.log', JSON.stringify(LOG.slice(-500))); }catch(err){}
   }, 3000);
