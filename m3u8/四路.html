@@ -7896,6 +7896,16 @@ window.__dbgApi = {
   safePlaySlot: (s) => safePlaySlot(s)
 };
 </script>
+<script>
+/* 离线缓存：第二次打开直接用本地副本，不用再把 354KB 从境外拉一遍 */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('/mo/sw.js', { scope: '/mo/' }).catch(function(e){
+      try { console.warn('SW 注册失败', e && e.message); } catch (err) {}
+    });
+  });
+}
+</script>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
