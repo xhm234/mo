@@ -1170,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 04:10';
+const APP_BUILD = '2026-12-12 04:35';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -7834,11 +7834,12 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v23 时间探针</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v24 增量读数</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
   var el=document.getElementById('dbgTag');
+  var _h=[];   /* 每路 4 秒增量，用来看时间到底走没走 */
   setInterval(function(){
     if(!el) return;
     var slots=[].slice.call(document.querySelectorAll('.slot'));
@@ -7851,15 +7852,18 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var act=actEl?slots.indexOf(actEl)+1:0;
     var solo=soloEl?slots.indexOf(soloEl)+1:0;
     el.style.display='block';
-    var stopped=0;
-    var parts=[];
+    var stopped=0, parts=[], dparts=[], nowT=Date.now();
     slots.forEach(function(s,i){
       var vv=s.querySelector('video');
-      if(!vv){ parts.push((i+1)+':-'); return; }
+      if(!vv){ parts.push((i+1)+':-'); dparts.push('-'); return; }
       if(s!==host && vv.paused) stopped++;
       parts.push((i+1)+':'+Math.floor(vv.currentTime)+(vv.paused?'x':''));
+      var h=_h[i];
+      if(!h){ _h[i]={t:vv.currentTime, at:nowT}; dparts.push('-'); return; }
+      if(nowT-h.at>4000){ h.dt=Math.round((vv.currentTime-h.t)*10)/10; h.t=vv.currentTime; h.at=nowT; }
+      dparts.push(h.dt===undefined?'-':h.dt);
     });
-    el.textContent='白:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ');
+    el.textContent='白:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ')+'\nΔ4s:'+dparts.join('/');
     el.style.whiteSpace='pre';
   },400);
 })();
