@@ -93,7 +93,8 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
       元素正好铺到物理屏幕底边。
    2) 竖向视频在 393x852 里按原比例只占 699 高，上下各空 76.7pt。全屏里强制铺满裁切，
       画面才真正填满整屏。 */
-.slot.fs{bottom:calc(-1 * env(safe-area-inset-top,0px))}
+.slot.fs{height:100vh!important;bottom:auto}
+@supports (height:100lvh){.slot.fs{height:100lvh!important}}
 .slot.fs .screen video{object-fit:cover}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
@@ -2814,7 +2815,19 @@ class Slot {
       const sh = landscape ? (sc.width || 0) : (sc.height || 0);
       if (sh > h) h = sh;
     }
-    if (h > 0) this.el.style.height = Math.round(h) + 'px';
+    if (h > 0) this.el.style.setProperty('height', Math.round(h) + 'px', 'important');
+  }
+
+  _fsDiag() {
+    if (!document.getElementById('fsDiag')) {
+      const d = document.createElement('div');
+      d.id = 'fsDiag';
+      d.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 40px);z-index:99999;' +
+        'font:600 10px/1.5 -apple-system,sans-serif;color:#0f0;background:rgba(0,0,0,.7);padding:4px 6px;' +
+        'border-radius:4px;pointer-events:none;white-space:pre';
+      document.body.appendChild(d);
+    }
+    return document.getElementById('fsDiag');
   }
 
   enterFullscreen() {
@@ -2851,6 +2864,15 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
+    const dv = this._fsDiag();
+    const upd = () => {
+      const r = this.el.getBoundingClientRect();
+      dv.textContent = '层' + Math.round(r.height) + ' 底' + Math.round(r.bottom) +
+        ' | 内' + window.innerHeight + ' 屏' + (window.screen ? window.screen.height : '-') +
+        ' | vh' + Math.round(document.documentElement.clientHeight) +
+        ' | inset' + getComputedStyle(this.el).bottom;
+    };
+    upd(); setTimeout(upd, 600); setTimeout(upd, 1500);
   }
 
   exitFullscreen() {
@@ -7729,7 +7751,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满补丁</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v2</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
