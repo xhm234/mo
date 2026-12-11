@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>六路本地 MP4 轮播 v4</title>
+<title>六路本地 MP4 轮播 v5</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,sans-serif;overflow:hidden}
@@ -172,7 +172,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     log('==== 切主窗 -> L' + (idx + 1) + (fromZero ? ' 从头' : ''));
     slots.forEach(function(s, k){
       s.video.muted = true;
-      s.video.loop = (k !== idx);
+      s.video.loop = true;          /* 全程循环：任何一路都不会进 ended，就不会钉在最后一帧 */
       s.el.classList.toggle('cur', k === idx);
       if (k !== idx) revive(s, 'setCur');
     });
@@ -208,7 +208,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     if (!sources.length){ alert('没有可播放的源'); return; }
     LOG = []; T0 = 0; logOpen = false;
     $('#logBox').classList.remove('show');
-    log('==== 新一次加载 v4 ====');
+    log('==== 新一次加载 v5 ====');
     log('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
     log('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
     log('源数量 ' + sources.length + (sources.length < N ? '（不足 6 个，循环复用）' : ''));
@@ -246,9 +246,12 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
               ' 音轨=' + (video.webkitAudioDecodedByteCount === undefined ? '?' : 'ok'));
         });
         video.addEventListener('ended', function(){
-          log('L' + (idx + 1) + ' ended t=' + video.currentTime.toFixed(2) + ' dur=' + video.duration.toFixed(2));
-          if (cur !== idx) return;
-          setCur((idx + 1) % N, true);
+          log('L' + (idx + 1) + ' ended（兜底）t=' + video.currentTime.toFixed(2) + ' dur=' + video.duration.toFixed(2));
+          if (cur === idx){ setCur((idx + 1) % N, true); return; }
+          setTimeout(function(){
+            try{ video.currentTime = 0; }catch(e){}
+            var pp = video.play(); if (pp && pp.catch) pp.catch(function(){});
+          }, 80);
         });
         ['play','playing','pause','waiting','stalled','error','emptied','abort'].forEach(function(ev){
           video.addEventListener(ev, function(){
@@ -298,9 +301,30 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     });
     var v = $('#voice');
     var s = slots[cur];
-    $('#hud').textContent = 'v4  当前:' + (cur + 1) + '   嗓:' + (v.paused ? '停' : '播') + ' 差:' +
+    $('#hud').textContent = 'v5  当前:' + (cur + 1) + '   嗓:' + (v.paused ? '停' : '播') + ' 差:' +
       (s ? (v.currentTime - s.video.currentTime).toFixed(1) : '-') + '\n' + parts.join('  ');
   }, 500);
+
+  /* 主窗交棒：不看 ended，剩 0.15 秒就切走。
+     被切走那一路 loop 一直是 true，会自己回到开头继续循环，不需要救 */
+  var _stuckAt = 0, _stuckT = 0;
+  setInterval(function(){
+    if (cur < 0 || !slots[cur]) return;
+    var v = slots[cur].video;
+    if (!isFinite(v.duration) || v.duration <= 0) return;
+
+    /* 卡住保护：主窗 3 秒不动也切走，避免整个轮播停死 */
+    if (Math.abs(v.currentTime - _stuckT) < 0.03){
+      if (!_stuckAt) _stuckAt = Date.now();
+      else if (Date.now() - _stuckAt > 3000){ log('主窗卡住 3 秒，强制切走'); _stuckAt = 0; setCur((cur + 1) % N, true); return; }
+    } else { _stuckAt = 0; _stuckT = v.currentTime; }
+
+    var remain = v.duration - v.currentTime;
+    if (remain <= 0.15 && !v.seeking){
+      log('L' + (cur + 1) + ' 剩 ' + remain.toFixed(2) + 's，交棒');
+      setCur((cur + 1) % N, true);
+    }
+  }, 120);
 
   /* 每 1.5 秒兜一次：非主窗只要停着就重新拉起 */
   setInterval(function(){
@@ -316,7 +340,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-syste
     if (document.hidden || cur < 0) return;
     slots.forEach(function(s, k){
       s.video.muted = true;
-      s.video.loop = (k !== cur);
+      s.video.loop = true;
       if (k !== cur) revive(s, 'visible');
     });
     var c = slots[cur];
