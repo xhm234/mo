@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 01:40';
+const APP_BUILD = '2026-12-12 02:00';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1231,7 +1231,7 @@ function syncGridLoop() {
     /* 全屏里其它路只是背景，必须一直转：不受"循环"开关影响，否则交棒出来的上一路会停 */
     s.media.loop = (s === owner) ? false : true;
     /* 全屏里，被挤出来的上一路也要接着循环，不能停在最后一帧 */
-    if (s !== owner && state.loop && s.media.ended) {
+    if (s !== owner && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
       const p = s.media.play();
       if (p && p.catch) p.catch(() => {});
@@ -3692,9 +3692,12 @@ function gridNext(from) {
   /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环，
      这样六路都能一直转，只有白框那一路在响 */
   try {
-    from.media.loop = !!state.loop;
-    if (state.loop && from.media.ended) {
-      from.media.currentTime = 0;
+    /* 不管"循环"开关是开是关，被交棒出来的这一路都要接着转：
+       它已经不是白框了，没有 ended 事件再推它，一旦停在结尾就永远是最后一帧。
+       这正是"白框跳走以后，前一个视频暂停"的直接原因 */
+    from.media.loop = true;
+    if (from.media.ended) {
+      try { from.media.currentTime = 0; } catch (e) {}
       const pf = from.media.play();
       if (pf && pf.catch) pf.catch(() => {});
     }
@@ -7798,7 +7801,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v19 网格声音</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v20 交棒续播</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
