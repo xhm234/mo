@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 02:10';
+const APP_BUILD = '2026-12-12 02:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1197,8 +1197,9 @@ function syncGridLoop() {
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
-    /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
-    s.media.loop = (s === owner) ? false : !!state.loop;
+    /* 全部照常循环，白框那一路也不关 loop：它靠 timeupdate 在结尾前 0.3 秒换格，
+       这样任何时候都不会有视频被暂停（以前 owner 关 loop 会走 ended，交棒那一下必停） */
+    s.media.loop = !!state.loop;
     /* 不是白框、又卡在结尾的：让它接着循环，别停在最后一帧 */
     if (s !== owner && state.loop && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
@@ -1863,7 +1864,8 @@ function screenInfoText() {
       (window.screen ? ' / 可用 ' + window.screen.availHeight : ''),
     '外框 ' + (window.outerWidth || 0) + '×' + (window.outerHeight || 0),
     '安全区 上' + insetT + ' 下' + insetB,
-    '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs),
+    '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs) +
+      (fs ? '（底边 ' + Math.round(fs.getBoundingClientRect().bottom) + ' 屏高 ' + (window.screen ? window.screen.height : '-') + '）' : ''),
     '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否'),
     gridStateText()
   ].join(' · ');
@@ -2816,22 +2818,24 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    /* 实测结论（VP344553 全屏截图逐行量过）：iOS 主屏模式里 innerHeight 只报 793，
-       但 WebView 实际覆盖到 852；写死真实屏幕高度才铺得满，靠 100% 会差一条 59pt 黑边。
-       所以这里按屏幕尺寸兜底，横屏换用另一条边 */
-    const standalone = document.documentElement.classList.contains('standalone');
-    if (!standalone) { this.el.style.height = ''; return; }
+    /* 全屏层高度：主屏模式下 innerHeight 报 793、实际能画到 852，所以主屏一律按
+       屏幕尺寸兜底；Safari 里只用可视区，避免把内容顶出屏幕 */
     const vv = window.visualViewport, sc = window.screen || {};
+    const de = document.documentElement;
     const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
-    const h = Math.max(
-      vv ? vv.height || 0 : 0,
-      window.innerHeight || 0,
-      document.documentElement.clientHeight || 0,
-      window.outerHeight || 0,
-      (landscape ? sc.width : sc.height) || 0,
-      (sc.availHeight || 0)
-    );
+    const standalone = de.classList.contains('standalone') || navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
+    if (standalone) {
+      h = Math.max(h, window.outerHeight || 0, (landscape ? sc.width : sc.height) || 0, sc.availHeight || 0);
+    }
     if (h > 0) this.el.style.height = Math.round(h) + 'px';
+  }
+  /* 进全屏后 iOS 的视口数值会晚一点才稳定，多测几次 */
+  _fsSizeRetry() {
+    [0, 120, 320, 700, 1200].forEach(ms => setTimeout(() => {
+      if (this.el.classList.contains('fs')) { this._applyFsSize(); this.fitRotated(); this._syncBg(); }
+    }, ms));
   }
 
   enterFullscreen() {
@@ -2868,6 +2872,7 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
+    this._fsSizeRetry();
   }
 
   exitFullscreen() {
@@ -3609,6 +3614,21 @@ document.addEventListener('ended', e => {
   }
   /* 只有"正在出声"的那一格才触发轮换，其它格子该怎么循环怎么循环 */
   if (state.soloSlot !== s || state.globalMuted) return;
+  gridNext(s);
+}, true);
+
+/* 白框那一路提前换格：所有格子都在自循环，靠 timeupdate 在结尾前 0.3 秒交棒，
+   这样永远不会走到 ended，也就不会出现"前一个视频被暂停" */
+document.addEventListener('timeupdate', e => {
+  const s = (state.slots || []).find(x => x.media === e.target);
+  if (!s || s.isMmSlot) return;
+  if (document.querySelector('.slot.fs')) return;
+  if (state.globalMuted || !state.loop) return;
+  if (state.soloSlot !== s) return;
+  const m = s.media;
+  if (!m || !isFinite(m.duration) || m.duration <= 0) return;
+  if (m.duration - m.currentTime > 0.35) return;
+  if (Date.now() - (s._rotAt || 0) < 1200) return;
   gridNext(s);
 }, true);
 
