@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 01:15';
+const APP_BUILD = '2026-12-12 01:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1229,7 +1229,7 @@ function syncGridLoop() {
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
     /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
     /* 全屏里其它路只是背景，必须一直转：不受"循环"开关影响，否则交棒出来的上一路会停 */
-    s.media.loop = (s === owner) ? false : (document.querySelector('.slot.fs') ? true : !!state.loop);
+    s.media.loop = (s === owner) ? false : true;
     /* 全屏里，被挤出来的上一路也要接着循环，不能停在最后一帧 */
     if (s !== owner && state.loop && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
@@ -7798,19 +7798,24 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v18 声音诊断</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v19 网格声音</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
   var el=document.getElementById('dbgTag');
   setInterval(function(){
     if(!el) return;
-    var fs=document.querySelector('.slot.fs');
-    if(!fs){ el.style.display='none'; return; }
-    var v=fs.querySelector('video');
+    var slots=[].slice.call(document.querySelectorAll('.slot'));
+    var host=document.querySelector('.slot.fs') || document.querySelector('.slot.active');
+    if(!host){ el.style.display='none'; return; }
+    var v=host.querySelector('video');
     if(!v){ el.style.display='none'; return; }
+    var actEl=document.querySelector('.slot.active');
+    var soloEl=document.querySelector('.slot.audio-on');
+    var act=actEl?slots.indexOf(actEl)+1:0;
+    var solo=soloEl?slots.indexOf(soloEl)+1:0;
     el.style.display='block';
-    el.textContent='mute:'+(v.muted?1:0)+' vol:'+(v.volume).toFixed(2)+' pause:'+(v.paused?1:0)+' t:'+v.currentTime.toFixed(0)+' 锁:'+(window.__dbgLock||'-');
+    el.textContent='白框:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' vol:'+v.volume.toFixed(2)+' pause:'+(v.paused?1:0)+' loop:'+(v.loop?1:0)+' t:'+v.currentTime.toFixed(0);
   },400);
 })();
 </script>
