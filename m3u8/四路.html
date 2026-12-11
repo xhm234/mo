@@ -256,7 +256,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .more-item.on{color:var(--accent);}
 .more-item.on .mi-label{color:var(--accent);}
 .more-item:active{background:var(--panel-3);}
-.more-ver{grid-column:1/-1;text-align:center;font-size:10px;color:#5c5c62;margin-top:-2px;}
+.more-ver{grid-column:1/-1;text-align:center;font-size:10px;color:#6a6a72;margin-top:-2px;cursor:pointer;}
 
 .theme-mask{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:100;display:none;align-items:flex-end;justify-content:center;}
 .theme-mask.show{display:flex;}
@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-11 23:20';
+const APP_BUILD = '2026-12-12 00:05';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1197,10 +1197,18 @@ function setLoopAll(v) {
 /* 网格里的循环：出声那一格不自己循环（它播完要轮到下一格），其余格子按开关走；
    全屏那一路永远不许自带 loop，否则 ended 不触发，切不了下一路 */
 function syncGridLoop() {
+  const owner = (!state.globalMuted && state.soloSlot && (state.slots || []).indexOf(state.soloSlot) >= 0) ? state.soloSlot : null;
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
-    s.media.loop = (state.soloSlot === s && !state.globalMuted) ? false : !!state.loop;
+    /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
+    s.media.loop = (s === owner) ? false : !!state.loop;
+    /* 不是白框、又卡在结尾的：让它接着循环，别停在最后一帧 */
+    if (s !== owner && state.loop && s.media.ended) {
+      try { s.media.currentTime = 0; } catch (e) {}
+      const p = s.media.play();
+      if (p && p.catch) p.catch(() => {});
+    }
   });
 }
 
@@ -1888,6 +1896,7 @@ function openMore(slot) {
   const ver = document.createElement('div');
   ver.className = 'more-ver';
   ver.textContent = '构建 ' + APP_BUILD;
+  ver.onclick = () => { closeMore(); toast(screenInfoText(), 7000); };
   panel.appendChild(ver);
 
   $('#moreMask').classList.add('show');
@@ -3602,9 +3611,17 @@ function gridNext(from) {
   const i = list.indexOf(from);
   const next = list[(i + 1) % list.length];
   if (!next || !next.media) return;
-  /* 交棒的那一路明确停住，别留着"疑似在播"的状态 */
-  try { from.media.pause(); } catch (e) {}
   activateSlot(next);
+  /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环，
+     这样六路都能一直转，只有白框那一路在响 */
+  try {
+    from.media.loop = !!state.loop;
+    if (state.loop && from.media.ended) {
+      from.media.currentTime = 0;
+      const pf = from.media.play();
+      if (pf && pf.catch) pf.catch(() => {});
+    }
+  } catch (e) {}
   safePlaySlot(next);
   refreshWakeLock();
 }
