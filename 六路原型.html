@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>六路原型 v0</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#000;color:#fff;font:13px/1.4 -apple-system,sans-serif;min-height:100%}
+#bar{position:sticky;top:0;z-index:10;background:#141414;padding:6px;display:flex;gap:6px;flex-wrap:wrap;padding-top:calc(env(safe-area-inset-top,0px) + 6px)}
+#bar input{flex:1 1 100%;background:#222;border:1px solid #3a3a3a;color:#0ff;border-radius:6px;padding:7px;font:11px ui-monospace,monospace}
+#bar button{flex:1 1 30%;padding:9px 6px;border:0;border-radius:6px;background:#2e2e2e;color:#ddd;font-size:12px}
+#bar button.on{background:#0a7;color:#000;font-weight:700}
+#bar button.go{background:#0ff;color:#000;font-weight:700}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:2px}
+.slot{position:relative;background:#0b0b0b;aspect-ratio:3/4;overflow:hidden;border:1px solid #3a3a3a}
+.slot.main{border-color:#fff;border-width:1px;box-shadow:inset 0 0 0 0 #fff}
+.slot video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.slot .tag{position:absolute;left:3px;top:3px;font:10px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.65);padding:2px 4px;border-radius:3px}
+#voice{position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none}
+#hud{position:fixed;left:4px;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);font:10px/1.4 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.78);padding:5px 7px;border-radius:6px;white-space:pre;z-index:30}
+#tip{color:#888;font:11px/1.5 -apple-system,sans-serif;padding:8px 10px 90px}
+</style>
+</head>
+<body>
+<div id="bar">
+  <input id="urls" placeholder="粘贴 m3u8 地址，多个用换行或逗号分隔；只填一个则六格共用">
+  <button id="bLoad" class="go">加载六路</button>
+  <button id="bA" class="on">A 主窗有声</button>
+  <button id="bB">B 静音+旁路</button>
+  <button id="bC">C 全静音</button>
+</div>
+<div id="grid"></div>
+<video id="voice" playsinline webkit-playsinline></video>
+<div id="hud">未加载</div>
+<div id="tip">
+三种模式逐个点一遍，每次等 10 秒看底部 Δ4s 那一行：<br>
+A = 六路加载，只有白框那一路出声（现在的做法）<br>
+B = 六路全部静音，声音由另开的一路隐藏播放器输出<br>
+C = 六路全部静音，不出声（对照组）<br>
+Δ4s 里 0 表示那一路没走时间，也就是被系统挂起。
+</div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(s){ return document.querySelector(s); };
+  var slots = [];
+  var mainIdx = 0;
+  var mode = 'A';
+  var voiceHls = null;
+  var hist = [];
+
+  function attachHls(video, url){
+    /* Safari 原生 HLS 优先，省一次解析；其它走 hls.js */
+    var canNative = video.canPlayType('application/vnd.apple.mpegurl');
+    if (canNative && !(window.Hls && Hls.isSupported() && false)) {
+      video.src = url;
+      return null;
+    }
+    if (window.Hls && Hls.isSupported()) {
+      var h = new Hls({ maxBufferLength: 18, maxMaxBufferLength: 30 });
+      h.loadSource(url);
+      h.attachMedia(video);
+      return h;
+    }
+    video.src = url;
+    return null;
+  }
+
+  function destroySlot(s){
+    if (s.hls) { try { s.hls.destroy(); } catch(e){} s.hls = null; }
+    try { s.video.pause(); } catch(e){}
+    s.video.removeAttribute('src');
+    try { s.video.load(); } catch(e){}
+  }
+
+  function stopVoice(){
+    var v = $('#voice');
+    if (voiceHls) { try { voiceHls.destroy(); } catch(e){} voiceHls = null; }
+    try { v.pause(); } catch(e){}
+    v.removeAttribute('src');
+    try { v.load(); } catch(e){}
+    v.dataset.url = '';
+  }
+
+  function build(){
+    var raw = $('#urls').value.split(/[\s,，]+/).filter(Boolean);
+    if (!raw.length) { alert('先粘贴 m3u8 地址'); return; }
+    try { localStorage.setItem('proto6.urls', $('#urls').value); } catch(e){}
+    slots.forEach(destroySlot);
+    slots = [];
+    hist = [];
+    var grid = $('#grid');
+    grid.innerHTML = '';
+    for (var i = 0; i < 6; i++){
+      var url = raw[i % raw.length];
+      var d = document.createElement('div');
+      d.className = 'slot';
+      var v = document.createElement('video');
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      v.muted = true;
+      v.loop = true;
+      v.preload = 'auto';
+      v.autoplay = true;
+      var tag = document.createElement('div');
+      tag.className = 'tag';
+      tag.textContent = String(i + 1);
+      d.appendChild(v);
+      d.appendChild(tag);
+      grid.appendChild(d);
+      var s = { el: d, video: v, url: url, hls: null, tag: tag };
+      slots.push(s);
+      hist.push({ t: 0, at: 0, dt: '-' });
+      d.addEventListener('click', (function(idx){ return function(){ setMain(idx); }; })(i));
+      s.hls = attachHls(v, url);
+      var pr = v.play();
+      if (pr && pr.catch) pr.catch(function(){});
+    }
+    setMain(0);
+    $('#hud').style.display = 'block';
+  }
+
+  function applyMode(){
+    slots.forEach(function(s, k){
+      var audible = (mode === 'A') && (k === mainIdx);
+      s.video.muted = !audible;
+      s.video.loop = true;
+      if (!s.video.paused) return;
+      var pr = s.video.play();
+      if (pr && pr.catch) pr.catch(function(){});
+    });
+    if (mode !== 'B') stopVoice();
+  }
+
+  function syncVoice(){
+    if (mode !== 'B') return;
+    var s = slots[mainIdx];
+    if (!s || !s.url) return;
+    var v = $('#voice');
+    if (v.dataset.url !== s.url){
+      stopVoice();
+      v.dataset.url = s.url;
+      voiceHls = attachHls(v, s.url);
+      v.muted = false;
+      v.volume = 1;
+    }
+    v.muted = false;
+    try {
+      if (Math.abs(v.currentTime - s.video.currentTime) > 0.8) v.currentTime = s.video.currentTime;
+    } catch(e){}
+    var pr = v.play();
+    if (pr && pr.catch) pr.catch(function(){});
+  }
+
+  function setMain(i){
+    mainIdx = i;
+    slots.forEach(function(s, k){ s.el.classList.toggle('main', k === i); });
+    applyMode();
+    syncVoice();
+  }
+
+  function setMode(m){
+    mode = m;
+    ['bA','bB','bC'].forEach(function(id){
+      $('#' + id).classList.toggle('on', id === 'b' + m);
+    });
+    applyMode();
+    syncVoice();
+  }
+
+  /* 读数 */
+  setInterval(function(){
+    if (!slots.length) return;
+    var now = Date.now();
+    var parts = [], dts = [];
+    slots.forEach(function(s, i){
+      var v = s.video;
+      var flag = v.paused ? 'x' : (v.muted ? '' : '♪');
+      parts.push((i + 1) + ':' + Math.floor(v.currentTime) + flag);
+      var h = hist[i];
+      if (!h.at) { h.t = v.currentTime; h.at = now; dts.push('-'); return; }
+      if (now - h.at > 4000) {
+        h.dt = (v.currentTime - h.t).toFixed(1);
+        h.t = v.currentTime;
+        h.at = now;
+      }
+      dts.push(h.dt);
+    });
+    var vv = $('#voice');
+    var voiceLine = (mode === 'B')
+      ? ('voice:' + (vv.paused ? '停' : '播') + ' t:' + vv.currentTime.toFixed(1) + ' 差:' + (function(){
+          var s = slots[mainIdx];
+          return s ? (vv.currentTime - s.video.currentTime).toFixed(1) : '-';
+        })())
+      : 'voice:关';
+    $('#hud').textContent =
+      '模式' + mode + '  主窗:' + (mainIdx + 1) + '  窗口:' + document.documentElement.clientHeight + '\n' +
+      parts.join('  ') + '\n' +
+      'Δ4s:' + dts.join('/') + '\n' +
+      voiceLine;
+  }, 400);
+
+  $('#bLoad').addEventListener('click', build);
+  $('#bA').addEventListener('click', function(){ setMode('A'); });
+  $('#bB').addEventListener('click', function(){ setMode('B'); });
+  $('#bC').addEventListener('click', function(){ setMode('C'); });
+
+  try {
+    var saved = localStorage.getItem('proto6.urls');
+    if (saved) $('#urls').value = saved;
+  } catch(e){}
+})();
+</script>
+</body>
+</html>
