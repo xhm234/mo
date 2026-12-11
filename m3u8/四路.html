@@ -2823,23 +2823,6 @@ class Slot {
     if (h > 0) this.el.style.setProperty('height', Math.round(h) + 'px', 'important');
   }
 
-  _fsDiag() {
-    if (!document.getElementById('fsDiag')) {
-      const d = document.createElement('div');
-      d.id = 'fsDiag';
-      d.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 40px);z-index:99999;' +
-        'font:600 10px/1.5 -apple-system,sans-serif;color:#0f0;background:rgba(0,0,0,.7);padding:4px 6px;' +
-        'border-radius:4px;pointer-events:none;white-space:pre';
-      document.body.appendChild(d);
-      const bar = document.createElement('div');
-      bar.id = 'fsBar59';
-      bar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:59px;z-index:99998;' +
-        'background:repeating-linear-gradient(90deg,#00f 0,#00f 12px,#0af 12px,#0af 24px);pointer-events:none';
-      document.body.appendChild(bar);
-    }
-    return document.getElementById('fsDiag');
-  }
-
   enterFullscreen() {
     if (this.el.classList.contains('fs')) { this.exitFullscreen(); return; }
     /* 主次槽位不进网格的选中状态，避免全屏一次把网格的"当前路"改掉 */
@@ -2874,18 +2857,6 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
-    const dv = this._fsDiag();
-    const upd = () => {
-      const r = this.el.getBoundingClientRect();
-      const sc = this.screen.getBoundingClientRect();
-      const vd = this.media.getBoundingClientRect();
-      dv.textContent = '层' + Math.round(r.height) + ' 底' + Math.round(r.bottom) +
-        ' | 屏区' + Math.round(sc.height) +
-        ' | 视频' + Math.round(vd.width) + 'x' + Math.round(vd.height) +
-        ' | 内' + window.innerHeight + ' 屏' + (window.screen ? window.screen.height : '-') +
-        ' | vh' + Math.round(document.documentElement.clientHeight);
-    };
-    upd(); setTimeout(upd, 600); setTimeout(upd, 1500);
   }
 
   exitFullscreen() {
@@ -7764,7 +7735,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 v6</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + 铺满 正式</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
