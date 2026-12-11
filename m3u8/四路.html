@@ -1169,7 +1169,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 02:00';
+const APP_BUILD = '2026-12-12 02:30';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1205,12 +1205,13 @@ if (IS_IOS) document.documentElement.classList.add('ios');
 })();
 
 /* 网格里是否播完接着循环：默认开，改过就记在本机（主次有自己的循环开关） */
-try { state.loop = localStorage.getItem(CONFIG.LOOP_KEY) !== '0'; } catch (e) { state.loop = true; }
+/* 循环固定为开：视频一进来就必须一直转，不提供关掉的入口 */
+state.loop = true;
 
 /* 一次性把循环开关落到所有网格窗口上：新加的窗口在 load 时也会读 state.loop。
    正在全屏的那一路必须保持 loop=false，否则元素自己循环，ended 不触发，就永远换不了下一路 */
 function setLoopAll(v) {
-  state.loop = !!v;
+  state.loop = true;
   try { localStorage.setItem(CONFIG.LOOP_KEY, state.loop ? '1' : '0'); } catch (e) {}
   syncGridLoop();
   toast(state.loop ? '循环播放：开（播完从头再来）' : '循环播放：关（播完停在最后一帧）');
@@ -1924,7 +1925,6 @@ function openMore(slot) {
     { icon: ICON.snap, label: '截图', cb: () => { slot.snap(); closeMore(); } },
     { icon: ICON.pip, label: '画中画', cb: () => { slot.togglePip(); closeMore(); } },
     { icon: ICON.refresh, label: '刷新', cb: () => { reloadSlot(slot); closeMore(); } },
-    { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
     { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 6000); } },
@@ -2174,6 +2174,8 @@ class Slot {
           if (owns) { showCtrl(this); return; }
           /* 点别的格子：声音和选中一起夺过来；停在结尾的直接从头播，不然点了没反应 */
           activateSlot(this);
+          /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
+          try { if (this.media) this.media.currentTime = 0; } catch (e) {}
           if (this.media && !state.globalMuted) safePlaySlot(this);
         } else if (this.isMmSlot) {
           showCtrl(this); /* 主次里点已显示的画面：只续时，不立刻收起 */
@@ -7801,7 +7803,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v20 交棒续播</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v21 循环恒开</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -7821,6 +7823,19 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     el.textContent='白框:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' vol:'+v.volume.toFixed(2)+' pause:'+(v.paused?1:0)+' loop:'+(v.loop?1:0)+' t:'+v.currentTime.toFixed(0);
   },400);
 })();
+</script>
+
+<script>
+/* 仅供自动化测试使用的内部钩子，不参与播放逻辑 */
+window.__dbgApi = {
+  get state(){ return state; },
+  computeMute: (s) => computeMute(s),
+  syncAllAudio: () => syncAllAudio(),
+  syncGridLoop: () => syncGridLoop(),
+  gridNext: (s) => gridNext(s),
+  activateSlot: (s) => activateSlot(s),
+  safePlaySlot: (s) => safePlaySlot(s)
+};
 </script>
 </body>
 </html>
