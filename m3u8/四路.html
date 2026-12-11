@@ -1147,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 00:45';
+const APP_BUILD = '2026-12-12 01:20';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1826,6 +1826,22 @@ setInterval(() => { if (anyPlaying() && !wakeLock) refreshWakeLock(); }, 8000);
 /* ============ 更多：图标按钮面板 (含 5 秒自动关闭) ============ */
 let moreTimer = null;
 
+/* 六格实时状态：① 播/停 ② 进度 ③ 响声归属 ④ 被系统暂停后拉回来的次数 */
+function gridStateText() {
+  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
+  if (!list.length) return '网格 无';
+  const parts = list.map((s, i) => {
+    const m = s.media;
+    const t = isFinite(m.duration) ? Math.floor(m.currentTime) + '/' + Math.floor(m.duration) : '?/' + Math.floor(m.currentTime);
+    const who = s === state.soloSlot ? '响' : (m.muted ? '静' : '哑');
+    const st = (m.ended ? '完' : (m.paused ? '停' : '播')) + (s._userPaused ? '·手动' : '');
+    const kick = s._kickCount ? '·救' + s._kickCount : '';
+    const fail = s._reviveFail ? '·败' + s._reviveFail : '';
+    return (i + 1) + ':' + st + ' ' + t + ' ' + who + kick + fail;
+  });
+  return '网格 ' + parts.join(' | ');
+}
+
 /* 一排诊断数据：排查"加到主屏幕后底部留白"这类只出现在真机上的问题 */
 function screenInfoText() {
   const vv = window.visualViewport;
@@ -1848,7 +1864,8 @@ function screenInfoText() {
     '外框 ' + (window.outerWidth || 0) + '×' + (window.outerHeight || 0),
     '安全区 上' + insetT + ' 下' + insetB,
     '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs),
-    '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否')
+    '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否'),
+    gridStateText()
   ].join(' · ');
 }
 
@@ -1884,7 +1901,7 @@ function openMore(slot) {
     { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
-    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 6000); } },
+    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 20000); } },
     { txt: '⟳', label: '强制刷新', cb: () => { closeMore(); hardReload(); } },
   ];
 
@@ -1901,7 +1918,7 @@ function openMore(slot) {
   const ver = document.createElement('div');
   ver.className = 'more-ver';
   ver.textContent = '构建 ' + APP_BUILD;
-  ver.onclick = () => { closeMore(); toast(screenInfoText(), 7000); };
+  ver.onclick = () => { closeMore(); toast(screenInfoText(), 20000); };
   panel.appendChild(ver);
 
   $('#moreMask').classList.add('show');
@@ -3620,6 +3637,46 @@ function gridNext(from) {
   safePlaySlot(next);
   refreshWakeLock();
 }
+/* 守夜人：iOS 在"某一路开始带声音播放"的瞬间会顺手把其它 video 暂停掉，
+   交棒时 from 的 play() 也常被 next 的 play() 打断。这里每 700ms 巡一遍，
+   凡是没在播、又没播完、用户也没按过暂停的格子，重新拉起来接着转。
+   这就是"六路一直播、只有白框出声"的保底实现，失败次数会计进屏幕信息里 */
+let _guardBusy = false;
+setInterval(() => {
+  if (_guardBusy) return;
+  if (state.globalMuted) return;
+  if (document.hidden) return;
+  if (document.querySelector('.slot.fs')) return;
+  const mm = window.__mmCtl;
+  if (mm && mm.active()) return;
+  const now = Date.now();
+  _guardBusy = true;
+  try {
+    (state.slots || []).forEach(s => {
+      const m = s && s.media;
+      if (!m || s.isMmSlot) return;
+      if (s.el.style.display === 'none') return;
+      if (s._userPaused) return;
+      if (m.ended) {
+        if (!state.loop) return;
+        /* 白框那一路靠 ended 换格，其它路自己从头再来 */
+        if (s === state.soloSlot) return;
+        try { m.currentTime = 0; } catch (e) {}
+        s._revivedAt = now;
+        const p = m.play();
+        if (p && p.catch) p.catch(() => { s._reviveFail = (s._reviveFail || 0) + 1; });
+        return;
+      }
+      if (m.paused && now - (s._kickAt || 0) > 900) {
+        s._kickAt = now;
+        s._kickCount = (s._kickCount || 0) + 1;
+        const p = m.play();
+        if (p && p.catch) p.catch(() => { s._reviveFail = (s._reviveFail || 0) + 1; });
+      }
+    });
+  } finally { _guardBusy = false; }
+}, 700);
+
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
   if (state.globalMuted) return;
@@ -3637,6 +3694,7 @@ $('#bPlay').onclick = async () => {
   const list = state.slots.filter(s => s.media);
   if (!list.length) { toast('还没有加载任何视频'); return; }
   const res = await Promise.allSettled(list.map(s => {
+    s._userPaused = false;
     if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
     return s.media.play();
   }));
@@ -3647,7 +3705,7 @@ $('#bPlay').onclick = async () => {
 $('#bPause').onclick = () => {
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.pause()) { refreshWakeLock(); return; }
-  state.slots.forEach(s => { if (s.media) s.media.pause(); });
+  state.slots.forEach(s => { if (s.media) { s._userPaused = true; s.media.pause(); } });
   refreshWakeLock();
 };
 $('#bMute').onclick = () => {
