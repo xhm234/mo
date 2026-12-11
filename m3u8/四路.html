@@ -36,8 +36,7 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
    底部就会留一条黑边（顶部贴着状态栏、底部悬空）。底部安全区交给悬浮工具栏自己避让 */
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
-/* 主屏幕模式：舞台按测量到的屏幕高度铺满，否则底部会差一条 59pt 黑边 */
-/* 主屏幕模式：舞台按测量到的屏幕高度铺满（344553 原版就是这条，删了反而底部留白） */
+/* 主屏幕（standalone）里按真实屏幕高度铺满，避免 dvh 比屏幕矮导致底部留黑边 */
 html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
@@ -53,9 +52,6 @@ html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.95);
 }
 .slot.fs.audio-on::after{display:none}
-/* 交棒后这一格还没接上声音：右上角给个可点的小喇叭，点它就在手势里开声 */
-.slot.need-tap::before{content:'🔈';position:absolute;right:6px;top:6px;z-index:6;font-size:11px;line-height:1;
-  background:rgba(0,0,0,.6);border-radius:7px;padding:3px 4px;pointer-events:none;opacity:.95}
 
 .tool-row{display:none;align-items:center;gap:6px;padding:4px 8px;background:#000;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;}
 .tool-row::-webkit-scrollbar{display:none;}
@@ -1151,7 +1147,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 08:10';
+const APP_BUILD = '2026-12-12 00:05';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1175,7 +1171,11 @@ if (IS_IOS) document.documentElement.classList.add('ios');
     const sc = window.screen || {};
     const landscape = (window.innerWidth || 0) > (window.innerHeight || 0);
     const h = Math.max(window.innerHeight || 0, (landscape ? sc.width : sc.height) || 0);
-    if (h > 0) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    if (h > 0) {
+      document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+      const st = document.getElementById('stage');
+      if (st) st.style.height = Math.round(h) + 'px';
+    }
   };
   sync();
   window.addEventListener('resize', sync);
@@ -1201,9 +1201,8 @@ function syncGridLoop() {
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
     if (s.el.classList.contains('fs')) { s.media.loop = false; return; }
-    /* 全部照常循环，白框那一路也不关 loop：它靠 timeupdate 在结尾前 0.3 秒换格，
-       这样任何时候都不会有视频被暂停（以前 owner 关 loop 会走 ended，交棒那一下必停） */
-    s.media.loop = !!state.loop;
+    /* 只有白框那一路关掉自身 loop（要靠 ended 触发换格），其余全部照常循环 */
+    s.media.loop = (s === owner) ? false : !!state.loop;
     /* 不是白框、又卡在结尾的：让它接着循环，别停在最后一帧 */
     if (s !== owner && state.loop && s.media.ended) {
       try { s.media.currentTime = 0; } catch (e) {}
@@ -1714,26 +1713,6 @@ function syncAudio(s) {
   /* 出声的那一格亮白框，一眼看出声音在谁身上 */
   if (!s.isMmSlot && s.el) s.el.classList.toggle('audio-on', !!(s.media && !s.media.muted));
 }
-/* iOS 上每个 video 元素要单独拿到"用户手势授权"才会出声。所以在用户按声音 / 点画面的
-   那一下，把所有格子都逐个 play() 一遍（静音），一次性把它们全部解锁；
-   以后交棒时再取消静音就不会被拦，也不需要每格都点一次 */
-function unlockAllMedia() {
-  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
-  list.forEach(s => {
-    const m = s.media;
-    if (!m || m.__waUnlocked || s._userPaused) return;
-    try {
-      const keepMuted = m.muted;
-      m.muted = true;
-      const p = m.play();
-      const done = () => { m.__waUnlocked = true; m.muted = keepMuted; };
-      if (p && p.then) p.then(done).catch(() => { m.muted = keepMuted; });
-      else done();
-    } catch (e) {}
-  });
-  syncAllAudio();
-}
-
 /* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
    网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
    避免两路抢音轨导致其中一路卡住 / 没声音，也顺手把「每路音量」这条路堵死 */
@@ -1750,17 +1729,7 @@ function iosSoloEnforce() {
   state.soloSlot = list.find(s => s.el.classList.contains('active')) || list[0];
 }
 function syncAllAudio() {
-  /* 不在全屏里却还留着"全屏独占声音"的锁 —— 这是"点哪格都没声、只有右上角小喇叭能响"的真凶：
-     computeMute 见到 fsAudioSlot 就只放行那一路，其它全判静音，连新建的选中态也绕不过去 */
-  if (state.fsAudioSlot && !document.querySelector('.slot.fs')) state.fsAudioSlot = null;
   iosSoloEnforce();
-  /* 先开新的、再关旧的：反过来做的话，中途会有一瞬"全静音"，iOS 就顺势不再出声 */
-  const lead = state.soloSlot;
-  if (lead && lead.media && !state.globalMuted && !state.fsAudioSlot) {
-    const want = (typeof lead.volume === 'number' && lead.volume > 0) ? lead.volume : 1;
-    lead.media.muted = false;
-    try { lead.media.volume = Math.max(0.01, Math.min(1, want)); } catch (e) {}
-  }
   state.slots.forEach(syncAudio);
   refreshGlobalMuteIcon();
   syncGridLoop();
@@ -1861,63 +1830,20 @@ setInterval(() => { if (anyPlaying() && !wakeLock) refreshWakeLock(); }, 8000);
 /* ============ 更多：图标按钮面板 (含 5 秒自动关闭) ============ */
 let moreTimer = null;
 
-/* 六格实时状态：① 播/停 ② 进度 ③ 响声归属 ④ 被系统暂停后拉回来的次数 */
-function gridStateText() {
-  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
-  if (!list.length) return '网格 无';
-  const parts = list.map((s, i) => {
-    const m = s.media;
-    const t = isFinite(m.duration) ? Math.floor(m.currentTime) + '/' + Math.floor(m.duration) : '?/' + Math.floor(m.currentTime);
-    const who = s === state.soloSlot ? '响' : (m.muted ? '静' : '哑');
-    const st = (m.ended ? '完' : (m.paused ? '停' : '播')) + (s._userPaused ? '·手动' : '');
-    const kick = s._kickCount ? '·救' + s._kickCount : '';
-    const fail = s._reviveFail ? '·败' + s._reviveFail : '';
-    const mb = s._muteBack ? '·回' + s._muteBack : '';
-    return (i + 1) + ':' + st + ' ' + t + ' ' + who + kick + fail + mb;
-  });
-  return '循环 ' + (state.loop ? '开' : '关') + ' · 网格 ' + parts.join(' | ');
-}
-
-/* 底部标尺：从屏幕最底往上铺 59pt 的彩色条纹，看得到就说明这块能画，看不到就是被裁了 */
-function showRuler() {
-  let d = document.getElementById('rulerBar');
-  if (!d) {
-    d = document.createElement('div');
-    d.id = 'rulerBar';
-    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:59px;z-index:99999;pointer-events:none;' +
-      'background:repeating-linear-gradient(45deg,#ff0080 0 10px,#00e5ff 10px 20px);opacity:.92;';
-    document.body.appendChild(d);
-  }
-  d.style.display = 'block';
-  clearTimeout(d._t);
-  d._t = setTimeout(() => { d.style.display = 'none'; }, 12000);
-}
-
 /* 一排诊断数据：排查"加到主屏幕后底部留白"这类只出现在真机上的问题 */
 function screenInfoText() {
   const vv = window.visualViewport;
   const fs = document.querySelector('.slot.fs');
   const stage = document.getElementById('stage');
   const h = el => el ? Math.round(el.getBoundingClientRect().height) : 0;
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;';
-  document.body.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  const insetT = Math.round(parseFloat(cs.paddingTop) || 0);
-  const insetB = Math.round(parseFloat(cs.paddingBottom) || 0);
-  probe.remove();
   return [
     '构建 ' + APP_BUILD,
     '窗口 ' + window.innerWidth + '×' + window.innerHeight,
     '可视 ' + (vv ? Math.round(vv.width) + '×' + Math.round(vv.height) : '-'),
-    '屏幕 ' + (window.screen ? window.screen.width + '×' + window.screen.height : '-') +
-      (window.screen ? ' / 可用 ' + window.screen.availHeight : ''),
-    '外框 ' + (window.outerWidth || 0) + '×' + (window.outerHeight || 0),
-    '安全区 上' + insetT + ' 下' + insetB,
-    '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs) +
-      (fs ? '（底边 ' + Math.round(fs.getBoundingClientRect().bottom) + ' 屏高 ' + (window.screen ? window.screen.height : '-') + '）' : ''),
-    '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否'),
-    gridStateText()
+    '屏幕 ' + (window.screen ? window.screen.width + '×' + window.screen.height : '-'),
+    '舞台 ' + h(stage) + ' / 全屏层 ' + h(fs),
+    'dvh ' + (CSS && CSS.supports && CSS.supports('height', '100dvh') ? '支持' : '不支持'),
+    '主屏模式 ' + (document.documentElement.classList.contains('standalone') ? '是' : '否')
   ].join(' · ');
 }
 
@@ -1953,7 +1879,7 @@ function openMore(slot) {
     { txt: '∞', label: state.loop ? '循环：开' : '循环：关', on: !!state.loop, cb: () => { setLoopAll(!state.loop); closeMore(); } },
     { icon: ICON.add, label: '替换', cb: () => { openModal(slot); closeMore(); } },
     { icon: ICON.trash, label: '清空此路', cb: () => { slot.close(); closeMore(); toast('已清空此路'); } },
-    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 20000); showRuler(); } },
+    { txt: 'ⓘ', label: '屏幕信息', cb: () => { closeMore(); toast(screenInfoText(), 6000); } },
     { txt: '⟳', label: '强制刷新', cb: () => { closeMore(); hardReload(); } },
   ];
 
@@ -1970,7 +1896,7 @@ function openMore(slot) {
   const ver = document.createElement('div');
   ver.className = 'more-ver';
   ver.textContent = '构建 ' + APP_BUILD;
-  ver.onclick = () => { closeMore(); toast(screenInfoText(), 20000); };
+  ver.onclick = () => { closeMore(); toast(screenInfoText(), 7000); };
   panel.appendChild(ver);
 
   $('#moreMask').classList.add('show');
@@ -2185,9 +2111,6 @@ class Slot {
       }
 
       e.preventDefault();
-      /* 关键：手势只在 click 这一瞬间有效。单击判定有 200ms 延时，
-         等 setTimeout 里再去取消静音就已经失效了（所以以前点画面没声音、只有点小喇叭有） */
-      if (!this.isMmSlot && this.media && !state.globalMuted) grabAudio(this);
       if (this._clickTimer) {
         clearTimeout(this._clickTimer);
         this._clickTimer = null;
@@ -2831,8 +2754,6 @@ class Slot {
   toggleFit() {
     this.fitCover = !this.fitCover;
     this.screen.classList.toggle('cover', this.fitCover);
-    /* no-cover 只在用户明确选择"完整显示"时加，全屏默认走 CSS 的铺满 */
-    this.screen.classList.toggle('no-cover', !this.fitCover);
     this.fitRotated();
     toast(this.fitCover ? '铺满画面（可能裁切）' : '完整显示（留黑边）');
   }
@@ -2924,27 +2845,9 @@ class Slot {
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
   }
 
-
-  /* 全屏默认铺满：竖屏视频在 852 高的全屏里会留一条黑边，先按裁切铺满，
-     想看完整画面点「完整显示」即可，退出全屏会还原进全屏前的设置 */
-  _applyFsFit() {
-    if (this._fsFitPrev === undefined) this._fsFitPrev = this.fitCover;
-    this.fitCover = true;
-    this.screen.classList.add('cover');
-    this.screen.classList.remove('no-cover');
-    this.fitRotated();
-  }
-
   exitFullscreen() {
     this.el.classList.remove('fs');
     this.el.style.height = '';
-    if (this._fsFitPrev !== undefined) {
-      this.fitCover = !!this._fsFitPrev;
-      this.screen.classList.toggle('cover', this.fitCover);
-      this.screen.classList.toggle('no-cover', !this.fitCover);
-      this._fsFitPrev = undefined;
-      this.fitRotated();
-    }
     /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     this._fsReal = false;
@@ -2977,17 +2880,7 @@ class Slot {
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0, dt = Math.max(1, Date.now() - g.t0);
       g = null;
       if (!el.classList.contains('fs')) return;
-      if (dt < 1000 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        /* 滑完这一下仍然在用户手势里，趁这时候开声最可靠 */
-        const list = state.slots.filter(s => s.media && s.el.style.display !== 'none');
-        const i = list.indexOf(this);
-        if (list.length > 1 && i >= 0) {
-          const j = (((i + (dx < 0 ? 1 : -1)) % list.length) + list.length) % list.length;
-          if (list[j]) grabAudio(list[j]);
-        }
-        this._fsStep(dx < 0 ? 1 : -1);
-        return;
-      }
+      if (dt < 1000 && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) { this._fsStep(dx < 0 ? 1 : -1); return; }
       if (dy >= 100 && dy > Math.abs(dx) * 2) { this.exitFullscreen(); toast('已退出全屏'); }
     }, true);
     el.addEventListener('pointercancel', () => { g = null; }, true);
@@ -3694,70 +3587,6 @@ document.addEventListener('ended', e => {
   gridNext(s);
 }, true);
 
-/* 白框那一路提前换格：所有格子都在自循环，靠 timeupdate 在结尾前 0.3 秒交棒，
-   这样永远不会走到 ended，也就不会出现"前一个视频被暂停" */
-document.addEventListener('timeupdate', e => {
-  const s = (state.slots || []).find(x => x.media === e.target);
-  if (!s || s.isMmSlot) return;
-  if (document.querySelector('.slot.fs')) return;
-  if (state.globalMuted || !state.loop) return;
-  if (state.soloSlot !== s) return;
-  const m = s.media;
-  if (!m || !isFinite(m.duration) || m.duration <= 0) return;
-  if (m.duration - m.currentTime > 0.35) return;
-  if (Date.now() - (s._rotAt || 0) < 1200) return;
-  gridNext(s);
-}, true);
-
-/* 手势里的最小动作：只把声音交给这一格，别做选中/控制条那些事 */
-function grabAudio(slot) {
-  if (!slot || !slot.media) return;
-  /* 网格里点格子 = 明确的"我要这路出声"，顺手把可能残留的全屏独占锁清掉 */
-  if (!slot.el.classList.contains('fs')) state.fsAudioSlot = null;
-  state.globalMuted = false;
-  state.soloSlot = slot;
-  slot.muted = false;
-  if (!(slot.volume > 0)) slot.volume = 1;
-  const m = slot.media;
-  m.muted = false;
-  try { m.volume = Math.max(0.01, Math.min(1, slot.volume)); } catch (e) {}
-  if (m.paused) {
-    if (m.ended) { try { m.currentTime = 0; } catch (e) {} }
-    const p = m.play();
-    if (p && p.catch) p.catch(() => {});
-  }
-  slot.el.classList.remove('need-tap');
-  refreshGlobalMuteIcon();
-}
-
-/* 手势开声：在用户的点击里解除静音，iPhone 只认这种 */
-function soloAudioNow(slot) {
-  if (!slot || !slot.media) return;
-  unlockAllMedia();
-  slot.el.classList.remove('need-tap');
-  state.globalMuted = false;
-  state.soloSlot = slot;
-  slot.muted = false;
-  if (!(slot.volume > 0)) slot.volume = 1;
-  slot.media.muted = false;
-  if (slot.media.paused) {
-    if (slot.media.ended) { try { slot.media.currentTime = 0; } catch (e) {} }
-    const p = slot.media.play();
-    if (p && p.catch) p.catch(() => {});
-  }
-  syncAllAudio();
-  refreshGlobalMuteIcon();
-  slot._rotAt = Date.now();
-  showCtrl(slot);
-}
-document.addEventListener('click', e => {
-  const el = e.target && e.target.closest ? e.target.closest('.slot.need-tap') : null;
-  if (!el) return;
-  const s = (state.slots || []).find(x => x.el === el);
-  if (!s || s.isMmSlot) return;
-  soloAudioNow(s);
-}, true);
-
 /* 播这一路：如果它停在结尾（轮播留下的停止状态），先回 0 再播。
    否则 play() 会立刻再触发一次 ended，表现就是"点了没反应、还自己跳到下一格" */
 function safePlaySlot(s) {
@@ -3783,85 +3612,19 @@ function gridNext(from) {
   const next = list[(i + 1) % list.length];
   if (!next || !next.media) return;
   activateSlot(next);
-  /* 先把交棒那一路救活（它只是不再带声音，画面继续静音循环），
-     再让新的一路从头开始：不归零的话，它会接着自己播到一半的位置，
-     剩两三秒就直接又跳走，看着就像"刚轮到就没了" */
+  /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环，
+     这样六路都能一直转，只有白框那一路在响 */
   try {
     from.media.loop = !!state.loop;
-    if (state.loop) {
-      if (from.media.ended) from.media.currentTime = 0;
+    if (state.loop && from.media.ended) {
+      from.media.currentTime = 0;
       const pf = from.media.play();
       if (pf && pf.catch) pf.catch(() => {});
     }
   } catch (e) {}
-  /* 新的一路：先静音起步。iOS 只允许静音元素自动播放，带声音的 play() 必须来自
-     用户手势——直接带声 play 会被拒，表现就是"轮到了不播、点一下才动"。
-     静音转起来之后再把这路的声音交过去 */
-  try { next.media.muted = true; } catch (e) {}
-  try { next.media.currentTime = 0; } catch (e) {}
-  const boot = next.media.play();
-  const handOver = () => {
-    activateSlot(next);
-    next._rotAt = Date.now();
-    /* 取消静音把系统惹毛、画面被停掉的话，退回静音继续转，至少画面别断；
-       iPhone 上非手势的"解除静音"多半会被静默忽略，所以再给这一格挂个可点的小喇叭，
-       点一下就在手势里开声 */
-    setTimeout(() => {
-      const m = next.media;
-      if (!m) return;
-      if (m.paused && !m.ended) {
-        next._muteBack = (next._muteBack || 0) + 1;
-        m.muted = true;
-        const q = m.play();
-        if (q && q.catch) q.catch(() => {});
-      }
-      next.el.classList.add('need-tap');
-    }, 450);
-  };
-  if (boot && boot.then) boot.then(handOver).catch(handOver);
-  else handOver();
+  safePlaySlot(next);
   refreshWakeLock();
 }
-/* 守夜人：iOS 在"某一路开始带声音播放"的瞬间会顺手把其它 video 暂停掉，
-   交棒时 from 的 play() 也常被 next 的 play() 打断。这里每 700ms 巡一遍，
-   凡是没在播、又没播完、用户也没按过暂停的格子，重新拉起来接着转。
-   这就是"六路一直播、只有白框出声"的保底实现，失败次数会计进屏幕信息里 */
-let _guardBusy = false;
-setInterval(() => {
-  if (_guardBusy) return;
-  if (state.globalMuted) return;
-  if (document.hidden) return;
-  if (document.querySelector('.slot.fs')) return;
-  const mm = window.__mmCtl;
-  if (mm && mm.active()) return;
-  const now = Date.now();
-  _guardBusy = true;
-  try {
-    (state.slots || []).forEach(s => {
-      const m = s && s.media;
-      if (!m || s.isMmSlot) return;
-      if (s.el.style.display === 'none') return;
-      if (s._userPaused) return;
-      if (m.ended) {
-        if (!state.loop) return;
-        /* 白框那一路靠 ended 换格，其它路自己从头再来 */
-        if (s === state.soloSlot) return;
-        try { m.currentTime = 0; } catch (e) {}
-        s._revivedAt = now;
-        const p = m.play();
-        if (p && p.catch) p.catch(() => { s._reviveFail = (s._reviveFail || 0) + 1; });
-        return;
-      }
-      if (m.paused && now - (s._kickAt || 0) > 900) {
-        s._kickAt = now;
-        s._kickCount = (s._kickCount || 0) + 1;
-        const p = m.play();
-        if (p && p.catch) p.catch(() => { s._reviveFail = (s._reviveFail || 0) + 1; });
-      }
-    });
-  } finally { _guardBusy = false; }
-}, 700);
-
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
   if (state.globalMuted) return;
@@ -3879,7 +3642,6 @@ $('#bPlay').onclick = async () => {
   const list = state.slots.filter(s => s.media);
   if (!list.length) { toast('还没有加载任何视频'); return; }
   const res = await Promise.allSettled(list.map(s => {
-    s._userPaused = false;
     if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
     return s.media.play();
   }));
@@ -3890,12 +3652,10 @@ $('#bPlay').onclick = async () => {
 $('#bPause').onclick = () => {
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.pause()) { refreshWakeLock(); return; }
-  state.slots.forEach(s => { if (s.media) { s._userPaused = true; s.media.pause(); } });
+  state.slots.forEach(s => { if (s.media) s.media.pause(); });
   refreshWakeLock();
 };
 $('#bMute').onclick = () => {
-  /* 抓住这一次手势，把六路一起解锁（静音 play 一遍），后面交棒才敢出声 */
-  if (!(window.__mmCtl && window.__mmCtl.active())) unlockAllMedia();
   const mm = window.__mmCtl;
   if (mm && mm.active() && mm.toggleMute()) { refreshGlobalMuteIcon(); return; }
   const list = state.slots.filter(s => s.media);
