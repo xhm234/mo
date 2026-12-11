@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
-<meta name="apple-mobile-web-app-title" content="VP0740">
+<meta name="apple-mobile-web-app-title" content="VP0810">
 <link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
-<title>VP0740</title>
+<title>VP0810</title>
 <style>
 :root{
   --accent:#4da3ff;
@@ -90,10 +90,6 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 /* 取不到帧 / 加载失败：留一层深色，绝不留纯白或花屏 */
 .screen .bg-fill.dead{opacity:1;background:radial-gradient(120% 100% at 50% 40%,#15151a 0%,#08080a 70%,#000 100%);filter:none}
 .screen.cover video{object-fit:cover}
-/* 全屏里默认就是"铺满"：容器已经到 852 了，留黑只因视频按原始比例完整显示。
-   竖屏视频塞进 393x852 只占 699 高，上下各空 76.7pt，看上去就是"下面没填满" */
-.slot.fs .screen video{object-fit:cover}
-.slot.fs .screen.no-cover video{object-fit:contain}
 .screen.rot90 video{transform:rotate(90deg)}
 .screen.rot180 video{transform:rotate(180deg)}
 .screen.rot270 video{transform:rotate(270deg)}
@@ -1154,7 +1150,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 07:40';
+const APP_BUILD = '2026-12-12 08:10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2876,19 +2872,12 @@ class Slot {
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
   _applyFsSize() {
-    /* 与 344553 原版一致：主屏模式下高度取"真实屏幕"，宁可多铺一点盖住底部，
-       也不留一条黑边。iOS 主屏里 innerHeight 只有 793（差的那 59 是顶部安全区），
-       只按 innerHeight 铺就必然在底部留黑 */
+    /* 各种高度取最大值：真实屏幕 > 布局视口 > 视觉视口。
+       宁可多铺一点盖住底部，也不要留一条黑边 */
     const vv = window.visualViewport;
     const de = document.documentElement;
     let h = Math.max(vv ? vv.height || 0 : 0, window.innerHeight || 0, de.clientHeight || 0);
-    /* iOS 不管是主屏还是 Safari，都会把顶部状态栏那 59pt 从 viewport 里扣掉，
-       但画面实际是从屏幕最顶上开始画的 —— 结果就是底部恰好空出 59pt 黑。
-       所以 iOS 上一律按物理屏高铺，多出来的那点溢出屏幕外被裁掉，视觉上才是真的满 */
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const standalone = isIOS || de.classList.contains('standalone') || navigator.standalone === true ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
     if (standalone) {
       const sc = window.screen || {};
       const landscape = window.innerWidth > window.innerHeight;
@@ -2896,13 +2885,6 @@ class Slot {
       if (sh > h) h = sh;
     }
     if (h > 0) this.el.style.height = Math.round(h) + 'px';
-    this.fitRotated();
-  }
-  /* 进全屏后 iOS 的视口数值会晚一点才稳定，多测几次 */
-  _fsSizeRetry() {
-    [0, 120, 320, 700, 1200].forEach(ms => setTimeout(() => {
-      if (this.el.classList.contains('fs')) { this._applyFsSize(); this.fitRotated(); this._syncBg(); }
-    }, ms));
   }
 
   enterFullscreen() {
@@ -2931,7 +2913,6 @@ class Slot {
         else this._fsReal = true;
       } catch (e) {}
     }
-    this._applyFsFit();
     this._bindFsGestures();
     this._bindFsWatch();
     this._syncFsUi();
@@ -2940,15 +2921,8 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
-    this._fsSizeRetry();
-    setTimeout(() => {
-      try {
-        const r = this.el.getBoundingClientRect();
-        toast('全屏层 高' + Math.round(r.height) + ' 底边' + Math.round(r.bottom) +
-          ' · 窗口高' + window.innerHeight + ' · 屏高' + (window.screen ? window.screen.height : '-'), 5000);
-      } catch (e) {}
-    }, 700);
   }
+
 
   /* 全屏默认铺满：竖屏视频在 852 高的全屏里会留一条黑边，先按裁切铺满，
      想看完整画面点「完整显示」即可，退出全屏会还原进全屏前的设置 */
@@ -3075,7 +3049,6 @@ class Slot {
     this.el.style.height = '';
     next.el.classList.add('fs', 'active');
     next._applyFsSize();
-    next._applyFsFit();
     /* loop 标记跟着 .fs 走：搬走的那路恢复网格循环，新全屏的那路关掉自身 loop 才能触发 ended */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
     if (!next.isMmSlot && next.media) next.media.loop = false;
@@ -7987,7 +7960,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">VP0740 · 构建 07:40</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">VP0810 · 构建 08:10</div>
 </body>
 </html>
 <!-- （注：内容由AI生成） -->
