@@ -1175,7 +1175,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 16:05 声音稳态';
+const APP_BUILD = '2026-12-12 16:30 画中画提示';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2848,13 +2848,29 @@ class Slot {
         ' 暂停=' + (m.paused ? 1 : 0) + ' 静音=' + (m.muted ? 1 : 0) +
         ' wk支持=' + (typeof m.webkitSupportsPresentationMode === 'function' ? (m.webkitSupportsPresentationMode('picture-in-picture') ? 1 : 0) : '无') +
         ' 标准=' + (document.pictureInPictureEnabled ? 1 : 0));
+    /* 主屏图标打开时是独立窗口（standalone），iOS 在这种窗口里没有系统画中画容器：
+       接口会照收不误、模式字段也真的变成 picture-in-picture，但系统根本不给画窗口，
+       所以以前会提示"已进入"却什么都没发生。这里提前拦掉，别骗人。 */
+    const standalone = (window.navigator.standalone === true) ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     const canWk = (typeof m.webkitSupportsPresentationMode === 'function') &&
                   m.webkitSupportsPresentationMode('picture-in-picture');
+    if (standalone && (canWk || typeof m.webkitPresentationMode === 'string')) {
+      vlg('PIP 跳过（主屏图标独立窗口，iOS 不提供系统画中画）');
+      toast('主屏图标模式没有系统画中画，用 Safari 打开这个网页才能用');
+      return;
+    }
     if (canWk || typeof m.webkitPresentationMode === 'string') {
       try {
         const now = m.webkitPresentationMode;
         m.webkitSetPresentationMode(now === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
-        toast(now === 'picture-in-picture' ? '已退出画中画' : '已进入画中画');
+        const want = now === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
+        setTimeout(() => {
+          const real = m.webkitPresentationMode;
+          vlg('PIP 回读 期望=' + want + ' 实际=' + real);
+          if (real !== want) toast('系统没给出画中画窗口（实际=' + real + '）');
+          else toast(want === 'picture-in-picture' ? '已进入画中画' : '已退出画中画');
+        }, 300);
       } catch (e) {
         vlg('PIP 失败 ' + ((e && e.name) || 'WebKit') + ' ' + ((e && e.message) || '')); toast('画中画启动失败：' + ((e && e.name) || 'WebKit'));
       }
@@ -8097,7 +8113,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v34 声音稳态</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v35 画中画提示</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
