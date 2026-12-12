@@ -58,10 +58,11 @@ html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
    · 钉住锁定（不再自动换格）→ 紫色外发光，明显区分 */
 .slot.audio-on.locked{
   z-index:4;
-  box-shadow:0 0 0 1.5px rgba(176,107,255,.95), 0 0 16px 4px rgba(176,107,255,.55);
+  /* 1px 细线正好压在格子边缘（盖住网格线），外发光只留一层很淡的紫 */
+  box-shadow:0 0 0 1px rgba(190,150,255,.85), 0 0 10px 1px rgba(190,150,255,.30);
 }
 .slot.audio-on.locked::after{
-  box-shadow:inset 0 0 0 2px #b06bff, inset 0 0 20px 7px rgba(176,107,255,.38);
+  box-shadow:none;   /* 锁定时不要内侧那圈白框 */
 }
 /* 全屏里不画任何框，避免挡画面 */
 .slot.fs.audio-on.locked{box-shadow:none}
@@ -1194,7 +1195,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 00:20 紫框锁定';
+const APP_BUILD = '2026-12-13 01:00 两段锁定';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2226,18 +2227,23 @@ class Slot {
         const isIdle = this.el.classList.contains('idle');
         const owns = !this.isMmSlot && state.soloSlot === this && !state.globalMuted;
         if (isIdle) {
-          /* 已经是白框那一路：点一下只把控制条叫出来，不动播放 */
+          /* 分两段：
+             第一下 = 只是选中（白框），自动轮播照旧；
+             在同一格再点一下 = 锁定（紫框），不再往下走；
+             锁着的时候再点一次 = 解除锁定，恢复自动轮播。 */
           if (owns) {
-            /* 已经是白框那一路：点一下只把控制条叫出来；
-               如果是手动锁定状态，这一下就是解除锁定、恢复自动轮播 */
-            if (state.autoRotate === false) { state.autoRotate = true; markSolo(); }
+            if (state.autoRotate !== false) {
+              state.autoRotate = false;      /* 第二下：锁定 → 紫框 */
+            } else {
+              state.autoRotate = true;       /* 第三下：解锁 → 回到白框 */
+            }
+            markSolo();
             showCtrl(this);
             return;
           }
-          /* 点别的格子：声音和选中一起夺过来；停在结尾的直接从头播，不然点了没反应 */
+          /* 点别的格子：只选中，不动锁定状态，轮播继续 */
           activateSlot(this);
-          /* 手动点选 = 锁在这一路，白框不再自己往下走（再点它一次恢复轮播） */
-          state.autoRotate = false;
+          state.autoRotate = true;
           markSolo();
           /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
           try { if (this.media) this.media.currentTime = 0; } catch (e) {}
@@ -3068,7 +3074,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v48 紫框锁定';
+      t.textContent = '344553 + v49 两段锁定';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8439,7 +8445,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v48 紫框锁定</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v49 两段锁定</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8453,7 +8459,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v48 紫框锁定';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v49 两段锁定';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8573,6 +8579,35 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 <script>
+/* 舞台高度自愈：主屏模式下偶尔 --app-h 算得比真实屏幕矮，
+   表现就是最下面一行没铺到底、底下留一条黑。这里每秒量一次，差得多就拉回去。 */
+(function(){
+  function trueH(){
+    var sc = window.screen || {};
+    var land = (window.innerWidth || 0) > (window.innerHeight || 0);
+    var h = Math.max(window.innerHeight || 0, (land ? sc.width : sc.height) || 0);
+    return Math.round(h);
+  }
+  function fit(){
+    try {
+      var st = document.getElementById('stage');
+      if (!st) return;
+      var h = trueH();
+      if (!h) return;
+      var r = st.getBoundingClientRect();
+      if (r.height < h - 8){
+        document.documentElement.style.setProperty('--app-h', h + 'px');
+        st.style.height = h + 'px';
+        if (window.__lg) window.__lg('舞台高度修正 ' + Math.round(r.height) + ' -> ' + h);
+      }
+    } catch (e) {}
+  }
+  fit();
+  setInterval(fit, 1000);
+  window.addEventListener('resize', function(){ setTimeout(fit, 60); });
+  window.addEventListener('orientationchange', function(){ setTimeout(fit, 300); });
+})();
+
 /* 播放日志：只记录，不影响播放逻辑 */
 (function(){
   var LOG = [], T0 = 0, opened = false, dirty = false;
