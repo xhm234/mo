@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 20:10 视口记录';
+const APP_BUILD = '2026-12-12 20:35 显示模式记录';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -8267,7 +8267,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v41 视口记录</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v42 显示模式</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8447,6 +8447,17 @@ if ('serviceWorker' in navigator) {
   lg('==== 页面载入 ====');
   lg('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
   lg('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
+  /* 视口到底是 852 还是 793，就看这一行。把判断依据一起记下来，
+     下次不用猜是"打开方式变了"还是"页面改了" */
+  try {
+    var _m = function(q){ try { return window.matchMedia(q).matches ? 1 : 0; } catch (e) { return '?'; } };
+    lg('显示 独立窗口=' + (navigator.standalone ? 1 : 0) +
+       ' standalone=' + _m('(display-mode: standalone)') +
+       ' browser=' + _m('(display-mode: browser)') +
+       ' minimal=' + _m('(display-mode: minimal-ui)') +
+       ' 满屏=' + _m('(display-mode: fullscreen)') +
+       ' 安全区底=' + (getComputedStyle(document.documentElement).getPropertyValue('--sat') || 'n/a'));
+  } catch (e) {}
   lg('构建 ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : '?'));
 
   document.getElementById('lgBtn').addEventListener('click', function(){
