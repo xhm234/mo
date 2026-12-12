@@ -1195,7 +1195,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 01:00 两段锁定';
+const APP_BUILD = '2026-12-13 01:40 布局读数';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3074,7 +3074,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v49 两段锁定';
+      t.textContent = '344553 + v50 布局读数';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8445,7 +8445,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v49 两段锁定</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v50 布局读数</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8459,7 +8459,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v49 两段锁定';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v50 布局读数';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8528,7 +8528,14 @@ window.__diagStart = function(){
       dparts.push(h.dt===undefined?'-':h.dt);
     });
     var _vv=(typeof VX!=='undefined'&&vxLive>=0)?VX[vxLive]:null;
-    el.textContent='白:'+act+' 嗓:'+solo+' 声:'+(_vv?((_vv.paused?'停':'播')+'v'+(_vv.volume||0).toFixed(2)):'无')+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ')+'\nΔ4s:'+dparts.join('/');
+    /* 第三行专门用来看网格高度：舞台 / 每一行格子 / 屏幕 / 视口，四个数一起比 */
+    var _stg=document.getElementById('stage');
+    var _sr=_stg?_stg.getBoundingClientRect():null;
+    var _rh=slots.filter(function(x){ return x.offsetParent!==null; })
+                  .map(function(x){ return Math.round(x.getBoundingClientRect().height); }).join('/');
+    el.textContent='白:'+act+' 嗓:'+solo+' 声:'+(_vv?((_vv.paused?'停':'播')+'v'+(_vv.volume||0).toFixed(2)):'无')+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'
+      +parts.join('  ')+'\nΔ4s:'+dparts.join('/')+'\n'
+      +'舞台:'+(_sr?Math.round(_sr.height):'?')+' 行:'+_rh+' 屏:'+Math.round(window.screen?screen.height:0)+' vh:'+Math.round(innerHeight);
     el.style.whiteSpace='pre';
   }
   if (window.DIAG_ON) startDbg();
