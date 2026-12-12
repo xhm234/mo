@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 19:05 删格续声';
+const APP_BUILD = '2026-12-12 19:45 看门狗已关';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -4067,7 +4067,7 @@ setInterval(() => {
     }
   });
   /* 多路被反复停住 = 已经过载。连续两轮（3 秒）都这样，主动降两路 */
-  if (!state.userPaused && !inMmMode() && !document.querySelector('.slot.fs')){
+  if (WD_ON && !state.userPaused && !inMmMode() && !document.querySelector('.slot.fs')){
     const live = thrLiveList().filter(s => !s._thr);
     const down = live.filter(s => s.media.paused).length;
     if (down >= 2 && live.length > 4){
@@ -4142,6 +4142,11 @@ function thrSwapIn(slot){
 }
 state.throttleLimit = 0;
 state._thrStrike = 0;
+/* 总开关：看门狗默认关。
+   关掉的理由：页面切到后台再回来时，3 秒一次的定时器必然隔了几十秒才回来，
+   会被误判成"主线程冻结"，于是一回来就先砍掉两路——用户看到的就是"回来看见几路不播了"。
+   真·过载时它也确实没来得及救（实测 thr 全程 0）。留代码，需要时把这里改 true。 */
+const WD_ON = false;
 let _wdLastTick = Date.now();
 
 /* 兜底：iOS 在内存紧张或页面短暂失焦时会把所有 video 一起停掉，
@@ -4152,7 +4157,6 @@ document.addEventListener('pointerdown', () => {
   if (document.querySelector('.slot.fs')) return;
   const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
   if (!list.length) return;
-  if (state.throttleLimit) return;   /* 看门狗降载期间不要一把全拉起，否则又崩 */
   /* 白框还在、但声音通道是空的（比如刚删过一路）→ 借这次点击把声音接回来 */
   try {
     if (state.voiceMode && !state.globalMuted && !state.userPaused && vxLive < 0 && state.soloSlot && state.soloSlot.media){
@@ -4166,6 +4170,22 @@ document.addEventListener('pointerdown', () => {
     vlg('点按恢复 ' + stopped.length + ' 路');
   }
 }, true);
+
+/* 从后台切回来：iOS 会把所有 video 挂起，这里统一拉起来一次。
+   以前是靠 1.5 秒巡检慢慢救，切回来第一眼常常是"几路不动" */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (state.userPaused || inMmMode()) return;
+  if (document.querySelector('.slot.fs')) return;
+  (state.slots || []).forEach(s => {
+    if (!s.media || s._thr) return;
+    if (s.media.paused) {
+      const p = s.media.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+  });
+  vlg('回到前台 恢复播放');
+});
 
 $('#bPause').onclick = () => {
   const mm = window.__mmCtl;
@@ -8247,7 +8267,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v39 删格续声</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v40 看门狗已关</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8379,7 +8399,7 @@ if ('serviceWorker' in navigator) {
       var nowMs = Date.now();
       var gapMs = nowMs - _wdLastTick;
       _wdLastTick = nowMs;
-      if (gapMs > 6000 && !inMmMode() && !document.querySelector('.slot.fs')){
+      if (WD_ON && gapMs > 6000 && !inMmMode() && !document.querySelector('.slot.fs')){
         var liveN = thrLiveList().filter(function(x){ return !x._thr; }).length;
         var lim = Math.max(3, liveN - 2);
         if (liveN > lim) thrApply(lim, '刚才卡了 ' + Math.round(gapMs / 1000) + ' 秒');
