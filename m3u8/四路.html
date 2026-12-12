@@ -97,7 +97,10 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 .slot.fs{height:100vh!important;bottom:auto}
 @supports (height:100lvh){.slot.fs{height:100lvh!important}}
 /* 全屏按原比例完整显示，上下自然留空，左右不裁切；不做裁切也不做拉伸 */
-.slot.fs .screen video{object-fit:contain}
+.slot.fs .screen video{object-fit:cover}
+/* 全屏要"铺满整块屏"，不是"完整显示"：
+   contain 在 393x852 的竖屏上会给 9:16 的片子留出上下各 76pt 黑边，
+   看起来就是"没占满"。改成 cover 按高度铺满、左右各裁一点。 */
 /* 全屏时这一格带了 active 类，把隐藏的工具栏/进度条又显示出来了，白占 89px，
    画面只剩 763 高（比可视区 793 还少 30）。全屏里控制条本来就是悬浮层，这两条一律隐藏 */
 .slot.fs .tool-row{display:none!important}
@@ -1171,7 +1174,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 11:40';
+const APP_BUILD = '2026-12-12 12:55 铺满';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -8008,7 +8011,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v28 独立声轨</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v29 全屏铺满</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
