@@ -540,6 +540,12 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   #segMask{align-items:center;padding:24px}
   .seg-sheet{height:84vh;border-radius:18px;border-bottom:1px solid var(--border)}
 }
+
+/* 看门狗：被暂缓的那一格盖个标记，免得看着像坏了 */
+.slot{position:relative}
+.slot.thr::after{content:'已暂缓';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;line-height:1;padding:5px 9px;border-radius:8px;
+  border:1px solid rgba(255,209,102,.55);z-index:7;pointer-events:none;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1175,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 18:00 白框顺移';
+const APP_BUILD = '2026-12-12 18:40 负载看门狗';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1821,6 +1827,8 @@ function activateSlot(slot, opts) {
   slot.el.classList.add('active');
   state.activeSlot = slot;
   state.lastSlot = slot;
+  /* 点的是被看门狗暂缓的那一格 → 换它进来跑，挤掉另一路 */
+  if (slot._thr){ try { thrSwapIn(slot); } catch (e) {} }
   /* 声音跟着选中走：网格里只有被选中的这一路出声，切过去就把声卡一起带过去 */
   const takeAudio = !slot.isMmSlot && state.slots.indexOf(slot) >= 0 && !state.globalMuted && state.soloSlot !== slot;
   if (takeAudio) {
@@ -2763,6 +2771,8 @@ class Slot {
     clearTimeout(this._idleTimer);
     this._clickTimer = null;
     this.el.classList.remove('active', 'idle', 'fs', 'dragging', 'drag-over');
+    this.el.classList.remove('thr');
+    this._thr = false;
     this.refreshView();
     /* 清空的是正在出声的那一路，或者清完之后一路都不剩了 → 立刻掐声音 */
     try {
@@ -4039,6 +4049,7 @@ setInterval(() => {
        一旦主次状态没干净退出，六路就永远停在那儿不动了 */
     if (inMmMode()) return;
     if (s.el.classList.contains('fs')) return;
+    if (s._thr) return;            /* 看门狗主动暂缓的，别再拉起来 */
     s.media.loop = true;
     /* 冻结自愈：iOS 有时 paused=false 但时间不再前进（表面在播、实际挂起） */
     const r = _tw.get(s) || { t: -1, at: now };
@@ -4052,7 +4063,83 @@ setInterval(() => {
       if (p && p.catch) p.catch(() => {});
     }
   });
+  /* 多路被反复停住 = 已经过载。连续两轮（3 秒）都这样，主动降两路 */
+  if (!state.userPaused && !inMmMode() && !document.querySelector('.slot.fs')){
+    const live = thrLiveList().filter(s => !s._thr);
+    const down = live.filter(s => s.media.paused).length;
+    if (down >= 2 && live.length > 4){
+      state._thrStrike = (state._thrStrike || 0) + 1;
+      if (state._thrStrike >= 2){
+        thrApply(Math.max(3, live.length - 2), '多路同时被系统停住');
+      }
+    } else {
+      state._thrStrike = 0;
+    }
+  }
 }, 1500);
+
+/* ==================== 负载看门狗 ====================
+   iPhone 的硬件解码器就那么多，六路 MP4 一起跑必然过线。
+   过线时系统不会报错，只会把几路悄悄 pause，严重时整个页面冻住几十秒。
+   这里做两件事：① 盯住"多路同时被停"和"主线程刚冻过"，主动降到安全路数；
+   ② 在格子上盖"已暂缓"，并 toast 说明，避免误以为系统坏了。 */
+function thrLiveList(){
+  return (state.slots || []).filter(s => s.media && !s.isMmSlot && s.el.style.display !== 'none');
+}
+function thrCount(){
+  return (state.slots || []).filter(s => s && s._thr).length;
+}
+function thrClear(){
+  (state.slots || []).forEach(s => {
+    if (!s || !s._thr) return;
+    s._thr = false;
+    s.el.classList.remove('thr');
+  });
+  state.throttleLimit = 0;
+  state._thrStrike = 0;
+}
+function thrApply(limit, reason){
+  const list = thrLiveList();
+  if (list.length <= limit) return;
+  const soloOk = state.soloSlot && list.indexOf(state.soloSlot) >= 0;
+  const solo = soloOk ? state.soloSlot : list[0];
+  const i = list.indexOf(solo);
+  const keep = [];
+  for (let k = 0; k < limit; k++) keep.push(list[(i + k) % list.length]);
+  let n = 0;
+  list.forEach(s => {
+    if (keep.indexOf(s) >= 0){
+      if (s._thr){ s._thr = false; s.el.classList.remove('thr'); }
+      if (s.media.paused){ const p = s.media.play(); if (p && p.catch) p.catch(() => {}); }
+    } else {
+      s._thr = true; s.el.classList.add('thr'); n++;
+      try { s.media.pause(); } catch (e) {}
+    }
+  });
+  state.throttleLimit = limit;
+  state._thrStrike = 0;
+  vlg('看门狗 降到 ' + limit + ' 路 暂缓 ' + n + ' 路（' + reason + '）');
+  toast('负载过高，已暂缓 ' + n + ' 路（' + reason + '）。点那一格可换回来');
+}
+/* 用户点名某一路（点格子 / 交棒走到它）→ 把它换进来，挤掉播得最远的那一路 */
+function thrSwapIn(slot){
+  if (!slot || !slot._thr || !slot.media) return;
+  const list = thrLiveList();
+  slot._thr = false; slot.el.classList.remove('thr');
+  const p = slot.media.play(); if (p && p.catch) p.catch(() => {});
+  const pool = list.filter(s => s !== slot && s.media && !s.media.paused);
+  const victim = pool[pool.length - 1];
+  if (victim){
+    victim._thr = true; victim.el.classList.add('thr');
+    try { victim.media.pause(); } catch (e) {}
+    const a = state.slots.indexOf(slot) + 1, b = state.slots.indexOf(victim) + 1;
+    vlg('看门狗 换入 L' + a + ' 暂缓 L' + b);
+    toast('已换回第' + a + '路，暂缓第' + b + '路');
+  }
+}
+state.throttleLimit = 0;
+state._thrStrike = 0;
+let _wdLastTick = Date.now();
 
 /* 兜底：iOS 在内存紧张或页面短暂失焦时会把所有 video 一起停掉，
    而且不一定会发 visibilitychange。只要用户手指碰一下屏幕，
@@ -4062,7 +4149,8 @@ document.addEventListener('pointerdown', () => {
   if (document.querySelector('.slot.fs')) return;
   const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
   if (!list.length) return;
-  const stopped = list.filter(s => s.media.paused);
+  if (state.throttleLimit) return;   /* 看门狗降载期间不要一把全拉起，否则又崩 */
+  const stopped = list.filter(s => s.media.paused && !s._thr);
   if (stopped.length >= Math.max(2, Math.ceil(list.length * 0.5))) {
     stopped.forEach(s => { const p = s.media.play(); if (p && p.catch) p.catch(() => {}); });
     vlg('点按恢复 ' + stopped.length + ' 路');
@@ -8149,7 +8237,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v37 白框顺移</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v38 负载看门狗</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8275,10 +8363,23 @@ if ('serviceWorker' in navigator) {
     if (typeof state === 'undefined' || !state.slots) return;
     var ss = state.slots;
     if (!ss.length) return;
+    /* 主线程冻结检测：定时器本该 3 秒一次，隔了 6 秒以上才回来 =
+       刚才整页被系统挂起过，这时候必须主动降路数，不然还会再冻一次 */
+    try {
+      var nowMs = Date.now();
+      var gapMs = nowMs - _wdLastTick;
+      _wdLastTick = nowMs;
+      if (gapMs > 6000 && !inMmMode() && !document.querySelector('.slot.fs')){
+        var liveN = thrLiveList().filter(function(x){ return !x._thr; }).length;
+        var lim = Math.max(3, liveN - 2);
+        if (liveN > lim) thrApply(lim, '刚才卡了 ' + Math.round(gapMs / 1000) + ' 秒');
+      }
+    } catch (e) {}
     var _v = (typeof VX !== 'undefined' && vxLive >= 0) ? VX[vxLive] : null;
     var line = 'tick solo=' + (state.soloSlot ? (ss.indexOf(state.soloSlot) + 1) : 0) +
                ' gm=' + (state.globalMuted ? 1 : 0) + ' mm=' + ((function(){ try { return (mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())) ? 1 : 0; } catch (e) { return '?'; } })()) +
                ' up=' + (state.userPaused ? 1 : 0) + ' ar=' + (state.autoRotate === false ? 0 : 1) +
+               ' thr=' + (state.throttleLimit || 0) + '/' + (function(){ try { return thrCount(); } catch (e) { return '?'; } })() +
                ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
