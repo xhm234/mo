@@ -2,7 +2,7 @@
    为什么这么做：GitHub Pages 在国内链路经常要重下 354KB，页面内容其实一直没变。
    network-first 保证每次都能拿到新版本，只有网慢时才吃缓存。 */
 
-const CACHE = 'si4lu-v37';
+const CACHE = 'si4lu-v38';
 const CORE = [
   '/mo/四路.html',
   '/mo/m3u8/四路.html'
