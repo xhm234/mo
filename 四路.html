@@ -53,6 +53,19 @@ html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.95);
 }
 .slot.fs.audio-on::after{display:none}
+/* 白框的两种含义：
+   · 自动轮播 / 手动点选  → 白色内描边（上面那条）
+   · 钉住锁定（不再自动换格）→ 紫色外发光，明显区分 */
+.slot.audio-on.locked{
+  z-index:4;
+  box-shadow:0 0 0 1.5px rgba(176,107,255,.95), 0 0 16px 4px rgba(176,107,255,.55);
+}
+.slot.audio-on.locked::after{
+  box-shadow:inset 0 0 0 2px #b06bff, inset 0 0 20px 7px rgba(176,107,255,.38);
+}
+/* 全屏里不画任何框，避免挡画面 */
+.slot.fs.audio-on.locked{box-shadow:none}
+.slot.fs.audio-on.locked::after{display:none}
 
 .tool-row{display:none;align-items:center;gap:6px;padding:4px 8px;background:#000;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;}
 .tool-row::-webkit-scrollbar{display:none;}
@@ -1181,7 +1194,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 23:40 精简补丁';
+const APP_BUILD = '2026-12-13 00:20 紫框锁定';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1782,6 +1795,7 @@ function syncAudio(s) {
       : (state.soloSlot === s && !state.globalMuted);
     s.el.classList.toggle('audio-on', ownsAudio);
   }
+  markSolo();
 }
 /* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
    网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
@@ -1820,6 +1834,21 @@ function showCtrl(slot) {
   clearTimeout(slot._idleTimer);
   slot._idleTimer = setTimeout(() => slot.el.classList.add('idle'), CONFIG.CTRL_HIDE_MS);
 }
+/* 白框样式同步：锁定状态（autoRotate=false 且白框就是这一格）打 .locked，
+   其余情况只有 .audio-on（白色内描边）。全屏里两边都不画 */
+function markSolo(){
+  try {
+    var ss = (state && state.slots) || [];
+    var lockedSolo = (state.autoRotate === false) ? state.soloSlot : null;
+    ss.forEach(function(s){
+      if (!s || !s.el) return;
+      var isFs = s.el.classList.contains('fs');
+      s.el.classList.toggle('locked', !isFs && s === lockedSolo);
+    });
+  } catch (e) {}
+}
+window.__markSolo = markSolo;
+
 function activateSlot(slot, opts) {
   if (!slot) return;
   try { window.__lg && window.__lg('activateSlot -> L' + (state.slots.indexOf(slot) + 1)); } catch (e) {}
@@ -2201,7 +2230,7 @@ class Slot {
           if (owns) {
             /* 已经是白框那一路：点一下只把控制条叫出来；
                如果是手动锁定状态，这一下就是解除锁定、恢复自动轮播 */
-            if (state.autoRotate === false) { state.autoRotate = true; toast('已恢复自动轮播'); }
+            if (state.autoRotate === false) { state.autoRotate = true; markSolo(); }
             showCtrl(this);
             return;
           }
@@ -2209,7 +2238,7 @@ class Slot {
           activateSlot(this);
           /* 手动点选 = 锁在这一路，白框不再自己往下走（再点它一次恢复轮播） */
           state.autoRotate = false;
-          toast('已锁定第' + (this.index + 1) + '路 · 再点它恢复轮播');
+          markSolo();
           /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
           try { if (this.media) this.media.currentTime = 0; } catch (e) {}
           if (this.media && !state.globalMuted) safePlaySlot(this);
@@ -2794,7 +2823,6 @@ class Slot {
         if (state.voiceMode && !state.globalMuted && !state.userPaused){
           try { voicePlay(nxt, false); } catch (e) {}
         }
-        if (state.autoRotate === false) toast('已接到第' + (state.slots.indexOf(nxt) + 1) + '路（当前为锁定，点白框可恢复轮播）');
       }
     } catch (e) {}
   }
@@ -2995,6 +3023,7 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
+    markSolo();
     this._probeFsViewport();
   }
 
@@ -3039,7 +3068,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v47b 精简';
+      t.textContent = '344553 + v48 紫框锁定';
       t.style.background = '';
       t.style.color = '';
     }
@@ -3139,6 +3168,7 @@ class Slot {
 
   exitFullscreen() {
     this.el.classList.remove('fs');
+    setTimeout(function(){ try { markSolo(); } catch (e) {} }, 0);
     this.el.style.height = '';
     /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
     if (!this.isMmSlot && this.media) this.media.loop = !!state.loop;
@@ -8409,7 +8439,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v47b 精简</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v48 紫框锁定</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8423,7 +8453,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v47b 精简';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v48 紫框锁定';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
