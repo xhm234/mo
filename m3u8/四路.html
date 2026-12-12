@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 20:35 显示模式记录';
+const APP_BUILD = '2026-12-12 21:05 全屏视口探针';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2995,6 +2995,40 @@ class Slot {
     this._fsPlay();
     if (!state._fsHinted) { state._fsHinted = true; toast('左右滑动切换 · 下滑退出'); }
     requestAnimationFrame(() => { this.fitRotated(); this._syncBg(); });
+    this._probeFsViewport();
+  }
+
+  /* 全屏后量一次视口：够不够铺满整块屏。
+     差出来的那几十 pt 就是因为浏览器把状态栏/工具栏从画布里扣掉了，
+     这时不做任何"拉伸"，只做一次轻量重排试探，并把结论写进日志。 */
+  _probeFsViewport(){
+    if (this._probeTimer) clearTimeout(this._probeTimer);
+    this._probeTimer = setTimeout(() => {
+      const full = Math.round(screen.height || 0);
+      const gap = () => full - Math.round(innerHeight);
+      let g = gap();
+      vlg('全屏视口 ' + innerWidth + 'x' + innerHeight + ' / 屏 ' + screen.width + 'x' + full +
+          (g > 8 ? '  底部差 ' + g + 'pt（未铺满）' : '  已铺满'));
+      if (g <= 8) return;
+      /* 轻量重排：只碰布局容器高度，不动 video，不会中断播放 */
+      try {
+        const st = document.querySelector('.stage');
+        if (st){
+          st.style.height = '100.5%';
+          void st.offsetHeight;
+          st.style.height = '';
+          void st.offsetHeight;
+        }
+      } catch (e) {}
+      setTimeout(() => {
+        const g2 = gap();
+        vlg('重排后视口 ' + innerWidth + 'x' + innerHeight + (g2 > 8 ? '  仍差 ' + g2 + 'pt' : '  已铺满'));
+        if (g2 > 8 && !state._fsTipShown){
+          state._fsTipShown = true;
+          toast('底部差 ' + g2 + 'pt：切到别的 App 再回来就铺满了');
+        }
+      }, 400);
+    }, 400);
   }
 
   exitFullscreen() {
@@ -4184,7 +4218,7 @@ document.addEventListener('visibilitychange', () => {
       if (p && p.catch) p.catch(() => {});
     }
   });
-  vlg('回到前台 恢复播放');
+  vlg('回到前台 恢复播放 视口 ' + innerWidth + 'x' + innerHeight + ' 屏 ' + screen.width + 'x' + screen.height);
 });
 
 $('#bPause').onclick = () => {
@@ -8267,7 +8301,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v42 显示模式</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v43 视口探针</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
