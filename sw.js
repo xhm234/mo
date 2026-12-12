@@ -20,7 +20,7 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE).then(c => {
       /* 逐个塞，任何一个失败都不影响安装 */
-      return Promise.all(CORE.map(u => c.add(u).catch(() => {})));
+      return Promise.all(CORE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})));
     })
   );
 });
@@ -52,7 +52,9 @@ self.addEventListener('fetch', e => {
     /* 页面：网络优先，1.8 秒没回来就用缓存，省掉干等 */
     if (isPage) {
       try {
-        const fresh = await Promise.race([fetch(req), timeout(1800)]);
+        /* no-store 是关键：GitHub Pages 给 HTML 带 max-age=600，
+           不走 no-store 的话十分钟内拿到的还是旧页面 */
+        const fresh = await Promise.race([fetch(new Request(req, { cache: 'no-store' })), timeout(4500)]);
         if (fresh && fresh.ok) {
           cache.put(req, fresh.clone());
           return fresh;
@@ -60,7 +62,7 @@ self.addEventListener('fetch', e => {
       } catch (err) {}
       const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
-      try { return await fetch(req); } catch (err) { return new Response('离线且无缓存', { status: 503 }); }
+      try { return await fetch(new Request(req, { cache: 'no-store' })); } catch (err) { return new Response('离线且无缓存', { status: 503 }); }
     }
 
     /* CDN 脚本：缓存优先，只在没有时才去拿 */
