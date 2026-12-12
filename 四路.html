@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 22:05 视口采样';
+const APP_BUILD = '2026-12-12 22:35 转屏恢复';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3030,6 +3030,21 @@ class Slot {
     return { inner: inner, vv: vvh, sb: sb, layer: layer, full: full, gap: gap, portrait: portrait };
   }
 
+  /* 底部没铺满时，直接把版本角标换成提示（不新增任何控件，也不挡画面） */
+  _vpBadge(bad, gap){
+    const t = document.getElementById('verTag');
+    if (!t) return;
+    if (bad){
+      t.textContent = '底部缺 ' + (gap || '?') + 'pt · 手机横过来再竖回来';
+      t.style.background = '#b3261e';
+      t.style.color = '#fff';
+    } else {
+      t.textContent = '344553 + v46 转屏恢复';
+      t.style.background = '';
+      t.style.color = '';
+    }
+  }
+
   _viewportFixed(){
     const portrait = innerHeight >= innerWidth;
     const full = Math.round(portrait ? (screen.height || 0) : (screen.width || 0));
@@ -3061,7 +3076,7 @@ class Slot {
       } catch (e) {}
       await sleep(260);
       this._measureViewport('动作1滚动');
-      if (this._viewportFixed()) { toast('已铺满（滚动触发）'); this._viewFixing = false; return; }
+      if (this._viewportFixed()) { this._vpBadge(false); toast('已铺满（滚动触发）'); this._viewFixing = false; return; }
 
       /* 动作2：把全屏层踢出合成层，再回来 */
       try {
@@ -3072,7 +3087,7 @@ class Slot {
       } catch (e) {}
       await sleep(260);
       this._measureViewport('动作2合成层');
-      if (this._viewportFixed()) { toast('已铺满（合成层触发）'); this._viewFixing = false; return; }
+      if (this._viewportFixed()) { this._vpBadge(false); toast('已铺满（合成层触发）'); this._viewFixing = false; return; }
 
       /* 动作3：改一下 meta viewport 再改回去，强制重排视口 */
       try {
@@ -3086,10 +3101,24 @@ class Slot {
       } catch (e) {}
       await sleep(320);
       this._measureViewport('动作3meta');
-      if (this._viewportFixed()) { toast('已铺满（meta 触发）'); this._viewFixing = false; return; }
+      if (this._viewportFixed()) { this._vpBadge(false); toast('已铺满（meta 触发）'); this._viewFixing = false; return; }
+
+      /* 动作4：请求锁定竖屏再解锁，逼系统像"转了一下屏"那样重算一次 */
+      try {
+        const so = screen.orientation;
+        if (so && so.lock) {
+          try { const p = so.lock('portrait'); if (p && p.catch) p.catch(function(){}); } catch (e) {}
+          await sleep(120);
+          try { if (so.unlock) so.unlock(); } catch (e) {}
+        }
+      } catch (e) {}
+      await sleep(320);
+      this._measureViewport('动作4方向');
+      if (this._viewportFixed()) { this._vpBadge(false); toast('已铺满（方向锁触发）'); this._viewFixing = false; return; }
 
       this._measureViewport('全试完');
-      toast('底部仍缺 ' + (Math.round(screen.height) - Math.round(innerHeight)) + 'pt：是 iOS 少分配了渲染高度，切出去再回来可恢复');
+      this._vpBadge(true, Math.round(screen.height) - Math.round(innerHeight));
+      toast('底部仍缺 ' + (Math.round(screen.height) - Math.round(innerHeight)) + 'pt：iOS 少分配了渲染高度，转一下屏幕可恢复');
     } finally {
       this._viewFixing = false;
     }
@@ -3099,6 +3128,7 @@ class Slot {
     if (this._probeTimer) clearTimeout(this._probeTimer);
     this._probeTimer = setTimeout(() => {
       const m = this._measureViewport('全屏');
+      this._vpBadge(m.gap > 8, m.gap);
       if (m.gap > 8) {
         vlg('全屏未铺满，开始试修复');
         this._autoFixViewport();
@@ -8376,7 +8406,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v45 视口采样</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v46 转屏恢复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
