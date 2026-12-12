@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 23:10 精简默认隐藏';
+const APP_BUILD = '2026-12-12 23:40 精简补丁';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3039,7 +3039,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v47 精简';
+      t.textContent = '344553 + v47b 精简';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8407,7 +8407,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}</style><div id="verTag">344553 + v47 精简</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
+/* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
+#dbgTag{display:none}</style><div id="verTag">344553 + v47b 精简</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8421,7 +8423,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v47 精简';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v47b 精简';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8442,7 +8444,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 window.DIAG_ON = false;
 window.__diagStarters = [];
 window.__diagStart = function(){
-  (window.__diagStarters || []).forEach(function(f){ try { f(); } catch (e) {} });
+  var list = window.__diagStarters || [];
+  window.__diagStarters = [];              /* 执行过就清空，避免反复开关重复注册定时器 */
+  list.forEach(function(f){ try { f(); } catch (e) {} });
   try {
     var b = document.getElementById('lgBtn');
     if (b) b.style.display = window.DIAG_ON ? '' : 'none';
@@ -8568,20 +8572,33 @@ if ('serviceWorker' in navigator) {
     t.scrollTop = t.scrollHeight;
     dirty = false;
   }
-  setInterval(function(){ if (dirty) render(); }, 700);
+  function startRender(){
+    if (startRender.done) return;
+    startRender.done = true;
+    setInterval(function(){ if (dirty) render(); }, 700);
+  }
+  if (window.DIAG_ON) startRender();
+  else window.__diagStarters.push(startRender);
 
-  /* 媒体事件：捕获阶段统一接，不碰原有逻辑 */
-  ['play','playing','pause','waiting','stalled','ended','error','loadedmetadata','emptied','seeked','abort'].forEach(function(ev){
-    document.addEventListener(ev, function(e){
+  /* 媒体事件：捕获阶段统一接，不碰原有逻辑（诊断关闭时不挂监听，零开销） */
+  function bindMediaLog(){
+    if (bindMediaLog.done) return;
+    bindMediaLog.done = true;
+    ['play','playing','pause','waiting','stalled','ended','error','loadedmetadata','emptied','seeked','abort'].forEach(function(ev){
+      document.addEventListener(ev, onMediaEv, true);
+    });
+  }
+  function onMediaEv(e){
       var t = e.target;
       if (!t || t.tagName !== 'VIDEO') return;
       var i = idxOf(t);
       if (!i) return;
-      lg('L' + i + ' ' + ev + ' t=' + t.currentTime.toFixed(1) +
+      lg('L' + i + ' ' + e.type + ' t=' + t.currentTime.toFixed(1) +
          ' p=' + (t.paused ? 1 : 0) + ' e=' + (t.ended ? 1 : 0) + ' rs=' + t.readyState +
-         (ev === 'error' && t.error ? ' code=' + t.error.code : ''));
-    }, true);
-  });
+         (e.type === 'error' && t.error ? ' code=' + t.error.code : ''));
+  }
+  if (window.DIAG_ON) bindMediaLog();
+  else window.__diagStarters.push(bindMediaLog);
 
   /* 每 3 秒采样：看的是一路到底还在不在走（诊断关闭时不启动） */
   function tickLoop(){
