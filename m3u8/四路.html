@@ -1174,7 +1174,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 12:55 铺满';
+const APP_BUILD = '2026-12-12 13:55 主次修复';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1688,7 +1688,7 @@ function computeMute(s) {
      iOS 上把网格中某一路从静音改成有声，系统会当场把那个 video 暂停、
      而且 play() 还不报错 —— 表现就是"白框那一路停住不动"，这是根上的原因，
      所以不再让网格里的 video 自己出声，它们只管画面。 */
-  if (state.voiceMode && !document.querySelector('.slot.fs')) return true;
+  if (state.voiceMode && !document.querySelector('.slot.fs') && !mmAudioActive) return true;
   /* 网格里只有"当前选中的那一路"出声，其余全部静音（滑到哪路就响哪路） */
   if (state.soloSlot) return s !== state.soloSlot;
   return !!s.muted;
@@ -3742,8 +3742,12 @@ function armSpareVoice(slot){
   var p = sp.play();
   if (p && p.catch) p.catch(() => {});
 }
+function inMmMode(){
+  try { return !!(mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())); } catch (e) { return false; }
+}
 function voicePlay(slot, fromZero){
   if (!slot || !slot.media) return;
+  if (inMmMode()) { vlg('VOICE 跳过（主次模式自己出声）'); return; }
   if (state.globalMuted) { vlg('VOICE 跳过（全局静音）'); return; }
   var url = vxUrlOf(slot);
   if (!url) { vlg('VOICE 跳过（这一路还没源）'); return; }
@@ -3789,6 +3793,10 @@ setInterval(function(){
   var cur = VX[vxLive];
   if (!cur) return;
   var inFs = !!document.querySelector('.slot.fs');
+  if (inMmMode()){
+    if (!cur.paused) { try { cur.pause(); } catch (e) {} }
+    return;
+  }
   if (inFs || state.globalMuted || state.userPaused){
     if (!cur.paused) { try { cur.pause(); } catch (e) {} }
     return;
@@ -3810,6 +3818,7 @@ setInterval(function(){
 /* 全屏进出时，把声音还给对应的那一路 */
 function voiceSyncToSolo(){
   if (!state.voiceMode) return;
+  if (inMmMode()) return;
   if (document.querySelector('.slot.fs')) return;
   var s = state.soloSlot;
   if (!s || s.isMmSlot || !s.media) return;
@@ -3914,7 +3923,10 @@ setInterval(() => {
   const now = (window.performance && performance.now) ? performance.now() : Date.now();
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
-    if (s === state.soloSlot) return;                       /* 白框那一路由交棒逻辑管 */
+    /* 独立声轨模式下白框那一路也是静音播放，同样要巡检；
+       以前这里直接 return，结果主次模式切回来时白框那一路停在那儿没人管 */
+    if (s === state.soloSlot && !state.voiceMode) return;    /* 老方案：白框那一路由交棒逻辑管 */
+    if (inMmMode()) { try { if (!s.media.paused) s.media.pause(); } catch (e) {} return; }
     if (s.el.classList.contains('fs')) return;
     s.media.loop = true;
     /* 冻结自愈：iOS 有时 paused=false 但时间不再前进（表面在播、实际挂起） */
@@ -8011,7 +8023,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v29 全屏铺满</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v30 主次修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
