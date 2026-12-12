@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 21:35 视口修复实验';
+const APP_BUILD = '2026-12-12 22:05 视口采样';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3016,20 +3016,26 @@ class Slot {
 
   _measureViewport(tag){
     const vv = window.visualViewport;
-    const inner = Math.round(innerHeight);
-    const vvh = vv ? Math.round(vv.height) : -1;
+    const portrait = innerHeight >= innerWidth;
+    const inner = Math.round(portrait ? innerHeight : innerWidth);
+    const vvh = vv ? Math.round(portrait ? vv.height : vv.width) : -1;
     const sb = this._sentinelBox();
-    const layer = Math.round(this.el.getBoundingClientRect().height || 0);
-    const full = Math.round((screen.height || 0) * (window.devicePixelRatio >= 2 ? 1 : 1));
-    vlg('视口@' + tag + ' inner=' + inner + ' vv=' + vvh + ' 固定底=' + sb +
-        ' 层=' + layer + ' 屏=' + full + (full && full - inner > 8 ? ' 缺 ' + (full - inner) + 'pt' : ' 齐'));
-    return { inner: inner, vv: vvh, sb: sb, layer: layer, full: full };
+    const r = this.el.getBoundingClientRect();
+    const layer = Math.round(portrait ? r.height : r.width);
+    /* 当前方向对应的物理屏幕长边/短边，横屏时不能拿屏幕高度跟视口高度比 */
+    const full = Math.round(portrait ? (screen.height || innerHeight) : (screen.width || innerWidth));
+    const gap = full - inner;
+    vlg('视口@' + tag + ' ' + (portrait ? '竖' : '横') + ' inner=' + inner + ' vv=' + vvh +
+        ' 固定底=' + sb + ' 层=' + layer + ' 屏=' + full + (gap > 8 ? ' 缺 ' + gap + 'pt' : ' 齐'));
+    return { inner: inner, vv: vvh, sb: sb, layer: layer, full: full, gap: gap, portrait: portrait };
   }
 
   _viewportFixed(){
-    const full = Math.round(screen.height || 0);
+    const portrait = innerHeight >= innerWidth;
+    const full = Math.round(portrait ? (screen.height || 0) : (screen.width || 0));
     if (!full) return true;
-    return full - Math.round(innerHeight) <= 8;
+    const inner = Math.round(portrait ? innerHeight : innerWidth);
+    return full - inner <= 8;
   }
 
   /* 依次试候选动作，每步都量，谁修好了就停 */
@@ -3093,7 +3099,7 @@ class Slot {
     if (this._probeTimer) clearTimeout(this._probeTimer);
     this._probeTimer = setTimeout(() => {
       const m = this._measureViewport('全屏');
-      if (m.full && m.full - m.inner > 8) {
+      if (m.gap > 8) {
         vlg('全屏未铺满，开始试修复');
         this._autoFixViewport();
       }
@@ -8370,7 +8376,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v44 视口修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v45 视口采样</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8537,13 +8543,17 @@ if ('serviceWorker' in navigator) {
 
   /* 视口尺寸一变就记一行。全屏能不能吃到屏幕底部，全看这个数——
      之前只在载入时记一次，所以"某次突然铺满了"这种情况没法回查 */
-  var _lastVW = innerWidth, _lastVH = innerHeight;
+  var _lastVKey = '';
   setInterval(function(){
-    if (innerWidth !== _lastVW || innerHeight !== _lastVH){
-      lg('视口变化 ' + _lastVW + 'x' + _lastVH + ' -> ' + innerWidth + 'x' + innerHeight +
-         ' client=' + document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight +
-         ' 屏=' + screen.width + 'x' + screen.height);
-      _lastVW = innerWidth; _lastVH = innerHeight;
+    var _vv = window.visualViewport;
+    var _key = innerWidth + 'x' + innerHeight +
+               ' 布局=' + document.documentElement.clientHeight +
+               ' 可视=' + (_vv ? Math.round(_vv.height) : -1);
+    if (_key !== _lastVKey){
+      /* 只要 innerHeight / 布局视口 / 可视视口 任何一个变了就记，
+         这样"什么时候从 852 掉到 793"能精确定位到秒 */
+      if (_lastVKey) lg('视口采样 ' + _lastVKey + ' -> ' + _key + ' 屏=' + screen.width + 'x' + screen.height);
+      _lastVKey = _key;
     }
   }, 500);
 
