@@ -1175,7 +1175,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 15:10 点击锁路';
+const APP_BUILD = '2026-12-12 15:40 画中画';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2839,12 +2839,31 @@ class Slot {
   }
 
   async togglePip() {
-    if (!this.media) return;
-    if (!document.pictureInPictureEnabled) { toast('当前浏览器不支持画中画'); return; }
+    const m = this.media;
+    if (!m) return;
+    /* iPhone 上的 Safari 不认标准的 requestPictureInPicture（那个基本是桌面 Chrome 的接口），
+       它走的是 WebKit 私有这一套：webkitSupportsPresentationMode / webkitSetPresentationMode。
+       以前这里只判断标准接口，在 iPhone 上要么报"不支持"，要么直接抛错变成"启动失败"。 */
+    const canWk = (typeof m.webkitSupportsPresentationMode === 'function') &&
+                  m.webkitSupportsPresentationMode('picture-in-picture');
+    if (canWk || typeof m.webkitPresentationMode === 'string') {
+      try {
+        const now = m.webkitPresentationMode;
+        m.webkitSetPresentationMode(now === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+        toast(now === 'picture-in-picture' ? '已退出画中画' : '已进入画中画');
+      } catch (e) {
+        toast('画中画启动失败：' + ((e && e.name) || 'WebKit'));
+      }
+      return;
+    }
+    if (!document.pictureInPictureEnabled || typeof m.requestPictureInPicture !== 'function') {
+      toast('当前浏览器不支持画中画');
+      return;
+    }
     try {
-      if (document.pictureInPictureElement === this.media) await document.exitPictureInPicture();
-      else await this.media.requestPictureInPicture();
-    } catch (e) { toast('画中画启动失败'); }
+      if (document.pictureInPictureElement === m) await document.exitPictureInPicture();
+      else await m.requestPictureInPicture();
+    } catch (e) { toast('画中画启动失败：' + ((e && e.name) || '未知')); }
   }
 
   snap() {
@@ -8054,7 +8073,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v32 点击锁路</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v33 画中画</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
