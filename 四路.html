@@ -1155,6 +1155,7 @@ const state = {
   lastSlot: null,
   mainSlot: null,
   soloSlot: null,
+  voiceMode: true,
   curPreset: null,
   filterCount: 0,
   globalMuted: true,
@@ -1170,7 +1171,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 10:10';
+const APP_BUILD = '2026-12-12 11:40';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1680,6 +1681,11 @@ function computeMute(s) {
      表现就是"画面切过来了、但没声音，得点右上角小喇叭" */
   if (state.fsAudioSlot) return s !== state.fsAudioSlot;
   if (mmAudioActive && !s.isMmSlot) return true;
+  /* 网格模式下：六路 video 一律静音，声音全部交给独立的 voice 通道。
+     iOS 上把网格中某一路从静音改成有声，系统会当场把那个 video 暂停、
+     而且 play() 还不报错 —— 表现就是"白框那一路停住不动"，这是根上的原因，
+     所以不再让网格里的 video 自己出声，它们只管画面。 */
+  if (state.voiceMode && !document.querySelector('.slot.fs')) return true;
   /* 网格里只有"当前选中的那一路"出声，其余全部静音（滑到哪路就响哪路） */
   if (state.soloSlot) return s !== state.soloSlot;
   return !!s.muted;
@@ -1758,8 +1764,14 @@ function syncAudio(s) {
     }
   }
   if (s._updateMuteUI) s._updateMuteUI();
-  /* 出声的那一格亮白框，一眼看出声音在谁身上 */
-  if (!s.isMmSlot && s.el) s.el.classList.toggle('audio-on', !!(s.media && !s.media.muted));
+  /* 出声的那一格亮白框，一眼看出声音在谁身上。
+     声音现在走独立 voice 通道，网格里的 video 恒定静音，
+     所以这里不能再拿 muted 判断，要按"谁在出声"来标 */
+  if (!s.isMmSlot && s.el) {
+    const ownsAudio = state.fsAudioSlot ? (state.fsAudioSlot === s)
+      : (state.soloSlot === s && !state.globalMuted);
+    s.el.classList.toggle('audio-on', ownsAudio);
+  }
 }
 /* iOS 的硬限制：同一时间只有一路能出声（Apple 官方文档与 WebKit 的回复都是这个口径）。
    网格里一旦有两路以上同时不静音，就自动只保留当前这一路，其余静音，
@@ -2180,6 +2192,8 @@ class Slot {
           /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
           try { if (this.media) this.media.currentTime = 0; } catch (e) {}
           if (this.media && !state.globalMuted) safePlaySlot(this);
+          /* 用户这一下点击就是解锁声卡的手势：声音从这里交给 voice，从头对齐 */
+          try { voicePlay(this, true); } catch (e) {}
         } else if (this.isMmSlot) {
           showCtrl(this); /* 主次里点已显示的画面：只续时，不立刻收起 */
         } else {
@@ -3669,6 +3683,138 @@ document.addEventListener('ended', e => {
   gridNext(s);
 }, true);
 
+/* ===== 独立声音通道 voice =====
+   两个隐藏 video 交替：一个在响，另一个提前把下一路装好静音缓冲，
+   切换时 160ms 淡入淡出。这样切路的"换源重建解码管道"发生在备用通道上，
+   在播的那一路不受影响，声音不断。 */
+function vlg(t){ try { window.__lg && window.__lg(t); } catch (e) {} }
+var VX = [], vxLive = -1, vxUrl = '';
+function vxUrlOf(s){ var m = s && s.media; return m ? (m.currentSrc || m.src || '') : ''; }
+function mkVoiceEl(){
+  var v = document.createElement('video');
+  v.playsInline = true;
+  v.setAttribute('playsinline', '');
+  v.setAttribute('webkit-playsinline', '');
+  v.muted = true; v.loop = false; v.preload = 'auto';
+  v.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);
+  return v;
+}
+function voiceLoad(el, url, tag){
+  if (!url || el.dataset.url === url) return;
+  if (el._hls){ try { el._hls.destroy(); } catch (e) {} el._hls = null; }
+  try { el.pause(); } catch (e) {}
+  el.removeAttribute('src');
+  try { el.load(); } catch (e) {}
+  el.dataset.url = url;
+  if (/\.m3u8(\?|$)/i.test(url) && window.Hls && Hls.isSupported()){
+    var h = new Hls({ maxBufferLength: 16 });
+    h.loadSource(url); h.attachMedia(el); el._hls = h;
+    vlg(tag + ' 装源 m3u8');
+  } else {
+    el.src = url;
+    vlg(tag + ' 装源');
+  }
+}
+function fadeEl(el, from, to, ms, done){
+  var t0 = performance.now();
+  function step(){
+    var k = Math.min(1, (performance.now() - t0) / ms);
+    try { el.volume = Math.max(0, Math.min(1, from + (to - from) * k)); } catch (e) {}
+    if (k < 1) requestAnimationFrame(step);
+    else if (done) done();
+  }
+  requestAnimationFrame(step);
+}
+function armSpareVoice(slot){
+  if (vxLive < 0) return;
+  var list = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
+  var i = list.indexOf(slot);
+  if (i < 0 || list.length < 2) return;
+  var nx = list[(i + 1) % list.length];
+  var sp = VX[vxLive === 0 ? 1 : 0];
+  if (!nx || !sp) return;
+  voiceLoad(sp, vxUrlOf(nx), 'VOICE备用');
+  sp.muted = true; sp.volume = 0;
+  var p = sp.play();
+  if (p && p.catch) p.catch(() => {});
+}
+function voicePlay(slot, fromZero){
+  if (!slot || !slot.media) return;
+  if (state.globalMuted) { vlg('VOICE 跳过（全局静音）'); return; }
+  var url = vxUrlOf(slot);
+  if (!url) { vlg('VOICE 跳过（这一路还没源）'); return; }
+  if (!VX.length){ VX = [mkVoiceEl(), mkVoiceEl()]; vxLive = -1; }
+  var target = fromZero ? 0 : (slot.media.currentTime || 0);
+
+  if (vxLive < 0){
+    vxLive = 0;
+    var v0 = VX[0];
+    voiceLoad(v0, url, 'VOICE');
+    v0.muted = false; v0.volume = 0;
+    try { v0.currentTime = target; } catch (e) {}
+    var p0 = v0.play();
+    if (p0 && p0.then) p0.then(() => { vlg('VOICE 起播 ok L' + (state.slots.indexOf(slot) + 1)); fadeEl(v0, 0, 1, 160); })
+      .catch(e => { vlg('VOICE 起播被拒 ' + (e && e.name) + '（点一下任意画面即可解锁）'); });
+    armSpareVoice(slot);
+    return;
+  }
+  var oldEl = VX[vxLive];
+  var ni = vxLive === 0 ? 1 : 0;
+  var newEl = VX[ni];
+  if (newEl.dataset.url === url && !newEl.paused && newEl.muted === false && state.slots.indexOf(slot) === vxWantIdx) {
+    /* 已经是这一路在响，不重切 */
+    return;
+  }
+  voiceLoad(newEl, url, 'VOICE');
+  newEl.muted = false; newEl.volume = 0;
+  try { newEl.currentTime = target; } catch (e) {}
+  var p = newEl.play();
+  if (p && p.then) p.then(() => { vlg('VOICE 切播 ok L' + (state.slots.indexOf(slot) + 1)); })
+    .catch(e => { vlg('VOICE 切播被拒 ' + (e && e.name)); });
+  fadeEl(newEl, 0, 1, 160);
+  fadeEl(oldEl, oldEl.volume || 1, 0, 140, () => { try { oldEl.muted = true; oldEl.pause(); } catch (e) {} });
+  vxLive = ni;
+  vxWantIdx = state.slots.indexOf(slot);
+  setTimeout(() => armSpareVoice(slot), 250);
+}
+var vxWantIdx = -1;
+/* voice 巡检：全屏/全局静音/用户暂停时收声，回到网格自己恢复；
+   被系统暂停（极少见）就拉起来 */
+setInterval(function(){
+  if (!VX.length || vxLive < 0) return;
+  var cur = VX[vxLive];
+  if (!cur) return;
+  var inFs = !!document.querySelector('.slot.fs');
+  if (inFs || state.globalMuted || state.userPaused){
+    if (!cur.paused) { try { cur.pause(); } catch (e) {} }
+    return;
+  }
+  /* 静止或静音解除后，跟"白框那一路"重新对齐，别放错位置 */
+  var s = state.soloSlot;
+  if (s && s.media){
+    var gap = Math.abs((cur.currentTime || 0) - (s.media.currentTime || 0));
+    if (cur.paused || gap > 1.2){
+      try { voicePlay(s, false); } catch (e) {}
+      return;
+    }
+  }
+  if (cur.paused){
+    var p = cur.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+}, 500);
+/* 全屏进出时，把声音还给对应的那一路 */
+function voiceSyncToSolo(){
+  if (!state.voiceMode) return;
+  if (document.querySelector('.slot.fs')) return;
+  var s = state.soloSlot;
+  if (!s || s.isMmSlot || !s.media) return;
+  if (state.globalMuted || state.userPaused) return;
+  if (vxLive >= 0 && VX[vxLive] && !VX[vxLive].paused && !VX[vxLive].muted) return;
+  voicePlay(s, false);
+}
+
 /* 播这一路：如果它停在结尾（轮播留下的停止状态），先回 0 再播。
    否则 play() 会立刻再触发一次 ended，表现就是"点了没反应、还自己跳到下一格" */
 function safePlaySlot(s) {
@@ -3701,15 +3847,8 @@ function gridNext(from) {
   /* 下一路从头播：它可能正循环在中间，不归零就会"只剩几秒马上又跳走" */
   try { next.media.currentTime = 0; } catch (e) {}
   safePlaySlot(next);
-  /* 切过去的头几帧最容易被打断：80 毫秒后再确认一次确实在播 */
-  setTimeout(() => {
-    const m2 = next.media;
-    if (!m2 || state.soloSlot !== next || state.userPaused || state.globalMuted) return;
-    if (!m2.paused) return;
-    m2.muted = false;
-    const p2 = m2.play();
-    if (p2 && p2.catch) p2.catch(() => {});
-  }, 80);
+  /* 声音走独立通道：把这一路从头交给 voice，画面和声音同时归零 */
+  voicePlay(next, true);
   refreshWakeLock();
 }
 /* 主动交棒：白框那一路全程 loop=true，永远不会 ended，
@@ -3735,19 +3874,6 @@ setInterval(() => {
     gridNext(s);
   }
 }, 120);
-
-/* 白框巡检：从静音切到出声时 iOS 会把这个视频暂停掉，
-   表现就是"线框在那一格但画面不动"，必须单独盯住它 */
-setInterval(() => {
-  if (state.userPaused || state.globalMuted) return;
-  if (document.querySelector('.slot.fs')) return;
-  const s = state.soloSlot;
-  if (!s || s.isMmSlot || !s.media) return;
-  if (!s.media.paused) return;
-  s.media.muted = false;
-  const p = s.media.play();
-  if (p && p.catch) p.catch(() => {});
-}, 700);
 
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
@@ -3820,7 +3946,14 @@ $('#bMute').onclick = () => {
     const act = state.activeSlot && list.indexOf(state.activeSlot) >= 0 ? state.activeSlot : list[0];
     state.soloSlot = act || null;
     list.forEach(s => { s.muted = false; s.volume = s.volume > 0 ? s.volume : 1; });
-  } else state.globalMuted = true;
+    syncAllAudio();
+    /* 这一下点击就是解锁声卡的手势：声音交给 voice，跟画面当前位置对齐 */
+    if (state.voiceMode && state.soloSlot) { try { voicePlay(state.soloSlot, false); } catch (e) {} }
+    return;
+  } else {
+    state.globalMuted = true;
+    if (VX.length && vxLive >= 0) { try { VX[vxLive].pause(); VX[vxLive].muted = true; } catch (e) {} }
+  }
   syncAllAudio();
 };
 
@@ -7875,7 +8008,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v27 白框巡检</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v28 独立声轨</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -7904,7 +8037,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       if(nowT-h.at>4000){ h.dt=Math.round((vv.currentTime-h.t)*10)/10; h.t=vv.currentTime; h.at=nowT; }
       dparts.push(h.dt===undefined?'-':h.dt);
     });
-    el.textContent='白:'+act+' 嗓:'+solo+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ')+'\nΔ4s:'+dparts.join('/');
+    var _vv=(typeof VX!=='undefined'&&vxLive>=0)?VX[vxLive]:null;
+    el.textContent='白:'+act+' 嗓:'+solo+' 声:'+(_vv?((_vv.paused?'停':'播')+'v'+(_vv.volume||0).toFixed(2)):'无')+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ')+'\nΔ4s:'+dparts.join('/');
     el.style.whiteSpace='pre';
   },400);
 })();
@@ -8000,8 +8134,10 @@ if ('serviceWorker' in navigator) {
     if (typeof state === 'undefined' || !state.slots) return;
     var ss = state.slots;
     if (!ss.length) return;
+    var _v = (typeof VX !== 'undefined' && vxLive >= 0) ? VX[vxLive] : null;
     var line = 'tick solo=' + (state.soloSlot ? (ss.indexOf(state.soloSlot) + 1) : 0) +
-               ' gm=' + (state.globalMuted ? 1 : 0) + ' ';
+               ' gm=' + (state.globalMuted ? 1 : 0) +
+               ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
       if (!m) return;
