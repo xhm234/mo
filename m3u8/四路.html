@@ -1170,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 05:40';
+const APP_BUILD = '2026-12-12 07:50';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1800,6 +1800,7 @@ function showCtrl(slot) {
 }
 function activateSlot(slot, opts) {
   if (!slot) return;
+  try { window.__lg && window.__lg('activateSlot -> L' + (state.slots.indexOf(slot) + 1)); } catch (e) {}
   state.slots.forEach(s => s.el.classList.remove('active'));
   slot.el.classList.add('active');
   state.activeSlot = slot;
@@ -3686,6 +3687,7 @@ function safePlaySlot(s) {
 /* 网格轮换：把选中和声音交给下一格并让它开始播 */
 function gridNext(from) {
   try { from._rotAt = Date.now(); } catch (e) {}
+  try { window.__lg && window.__lg('交棒 gridNext <- L' + ((state.slots || []).indexOf(from) + 1)); } catch (e) {}
   const list = (state.slots || []).filter(s => s.media && s.el.style.display !== 'none');
   if (!list.length) return;
   if (list.length <= 1) { from._fsPlay(); return; }
@@ -7849,7 +7851,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v25 主动交棒</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v26 带日志</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -7905,6 +7907,124 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+</script>
+
+<style>
+#lgBtn{position:fixed;right:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9998;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:6px}
+#lgBox{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.94);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#lgBox.show{display:flex}
+#lgText{flex:1;background:#070707;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;white-space:pre;overflow:auto;-webkit-user-select:text;user-select:text}
+#lgBar{display:flex;gap:6px;padding-top:8px}
+#lgBar button{flex:1;padding:12px 5px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
+#lgBar button.g{background:#333;color:#ddd}
+</style>
+<div id="lgBtn">日志</div>
+<div id="lgBox">
+  <textarea id="lgText" readonly spellcheck="false"></textarea>
+  <div id="lgBar">
+    <button id="lgCopy">复制日志</button>
+    <button id="lgDown" class="g">下载</button>
+    <button id="lgClear" class="g">清空</button>
+    <button id="lgClose" class="g">关闭</button>
+  </div>
+</div>
+<script>
+/* 播放日志：只记录，不影响播放逻辑 */
+(function(){
+  var LOG = [], T0 = 0, opened = false, dirty = false;
+
+  function stamp(){
+    if (!T0) T0 = performance.now();
+    return ((performance.now() - T0) / 1000).toFixed(1);
+  }
+  function lg(m){
+    LOG.push(stamp() + 's ' + m);
+    if (LOG.length > 1500) LOG.shift();
+    dirty = true;
+  }
+  window.__lg = lg;
+
+  function idxOf(el){
+    var ss = (typeof state !== 'undefined' && state.slots) ? state.slots : [];
+    for (var i = 0; i < ss.length; i++) if (ss[i].media === el) return i + 1;
+    return 0;
+  }
+  function render(){
+    var t = document.getElementById('lgText');
+    if (!t || !opened) return;
+    t.value = LOG.join('\n');
+    t.scrollTop = t.scrollHeight;
+    dirty = false;
+  }
+  setInterval(function(){ if (dirty) render(); }, 700);
+
+  /* 媒体事件：捕获阶段统一接，不碰原有逻辑 */
+  ['play','playing','pause','waiting','stalled','ended','error','loadedmetadata','emptied','seeked','abort'].forEach(function(ev){
+    document.addEventListener(ev, function(e){
+      var t = e.target;
+      if (!t || t.tagName !== 'VIDEO') return;
+      var i = idxOf(t);
+      if (!i) return;
+      lg('L' + i + ' ' + ev + ' t=' + t.currentTime.toFixed(1) +
+         ' p=' + (t.paused ? 1 : 0) + ' e=' + (t.ended ? 1 : 0) + ' rs=' + t.readyState +
+         (ev === 'error' && t.error ? ' code=' + t.error.code : ''));
+    }, true);
+  });
+
+  /* 每 3 秒采样：看的是一路到底还在不在走 */
+  setInterval(function(){
+    if (typeof state === 'undefined' || !state.slots) return;
+    var ss = state.slots;
+    if (!ss.length) return;
+    var line = 'tick solo=' + (state.soloSlot ? (ss.indexOf(state.soloSlot) + 1) : 0) +
+               ' gm=' + (state.globalMuted ? 1 : 0) + ' ';
+    ss.forEach(function(s, i){
+      var m = s.media;
+      if (!m) return;
+      line += 'L' + (i + 1) + '{t=' + m.currentTime.toFixed(1) + ' p=' + (m.paused ? 1 : 0) +
+              ' e=' + (m.ended ? 1 : 0) + ' m=' + (m.muted ? 1 : 0) + ' lp=' + (m.loop ? 1 : 0) + '} ';
+    });
+    lg(line);
+  }, 3000);
+
+  lg('==== 页面载入 ====');
+  lg('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
+  lg('屏 ' + screen.width + 'x' + screen.height + ' 窗 ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio);
+  lg('构建 ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : '?'));
+
+  document.getElementById('lgBtn').addEventListener('click', function(){
+    lg('==== 打开日志 ====');
+    opened = true;
+    render();
+    document.getElementById('lgBox').classList.add('show');
+  });
+  document.getElementById('lgClose').addEventListener('click', function(){
+    opened = false;
+    document.getElementById('lgBox').classList.remove('show');
+  });
+  document.getElementById('lgClear').addEventListener('click', function(){
+    LOG = []; T0 = 0; render();
+  });
+  document.getElementById('lgCopy').addEventListener('click', function(){
+    var t = document.getElementById('lgText');
+    t.focus(); t.setSelectionRange(0, t.value.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t.value)
+        .then(function(){ alert('已复制 ' + LOG.length + ' 行'); })
+        .catch(function(){ alert(ok ? '已复制' : '复制失败，请长按全选'); });
+    } else alert(ok ? '已复制' : '复制失败，请长按全选');
+  });
+  document.getElementById('lgDown').addEventListener('click', function(){
+    var blob = new Blob([document.getElementById('lgText').value], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '四路日志-' + new Date().toISOString().slice(11, 19).replace(/:/g, '') + '.txt';
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  });
+})();
 </script>
 </body>
 </html>
