@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 18:40 负载看门狗';
+const APP_BUILD = '2026-12-12 19:05 删格续声';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2774,24 +2774,27 @@ class Slot {
     this.el.classList.remove('thr');
     this._thr = false;
     this.refreshView();
-    /* 清空的是正在出声的那一路，或者清完之后一路都不剩了 → 立刻掐声音 */
+    /* 删掉之后按两种情况处理，关键区别是"还有没有别的一路在"：
+       —— 一路都不剩：声音必须掐掉（以前就是这里漏了，视频删光了还在响）
+       —— 还有别的路：不要把声音掐掉再等用户点，那会变成"白框动了但没声"；
+          直接把声音交给接位的那一路，连续听不出断 */
     try {
-      if (state.soloSlot === this || !(state.slots || []).some(function(x){ return x && x.media; })) voiceKill('清空此路');
-    } catch (e) {}
-    /* 清掉的正好是白框那一格 → 白框必须顺移到下一格有内容的，
-       否则白框永远停在一个空位上，交棒逻辑因为"白框没有 media"直接 return，整个轮播就死在那儿了 */
-    try {
-      if (state.soloSlot === this){
-        const rest = (state.slots || []).filter(x => x && x !== this && x.media && x.el.style.display !== 'none');
-        if (rest.length){
-          const me = state.slots.indexOf(this);
-          const nxt = rest.find(x => state.slots.indexOf(x) > me) || rest[0];
-          vlg('清空白框 顺移 -> L' + (state.slots.indexOf(nxt) + 1));
-          activateSlot(nxt, { silent: true });
-        } else {
-          state.soloSlot = null;
-          vlg('清空白框 无路可接，白框置空');
+      const rest = (state.slots || []).filter(x => x && x !== this && x.media && x.el.style.display !== 'none');
+      const wasSolo = state.soloSlot === this;
+      if (!rest.length){
+        if (state.soloSlot === this || vxLive >= 0) voiceKill('删光了');
+        state.soloSlot = null;
+        if (wasSolo) vlg('清空白框 无路可接，白框置空');
+      } else if (wasSolo){
+        const me = state.slots.indexOf(this);
+        const nxt = rest.find(x => state.slots.indexOf(x) > me) || rest[0];
+        vlg('清空白框 顺移 -> L' + (state.slots.indexOf(nxt) + 1));
+        activateSlot(nxt, { silent: true });
+        /* 声音跟着挪过去，别让用户以为坏了 */
+        if (state.voiceMode && !state.globalMuted && !state.userPaused){
+          try { voicePlay(nxt, false); } catch (e) {}
         }
+        if (state.autoRotate === false) toast('已接到第' + (state.slots.indexOf(nxt) + 1) + '路（当前为锁定，点白框可恢复轮播）');
       }
     } catch (e) {}
   }
@@ -4150,6 +4153,13 @@ document.addEventListener('pointerdown', () => {
   const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
   if (!list.length) return;
   if (state.throttleLimit) return;   /* 看门狗降载期间不要一把全拉起，否则又崩 */
+  /* 白框还在、但声音通道是空的（比如刚删过一路）→ 借这次点击把声音接回来 */
+  try {
+    if (state.voiceMode && !state.globalMuted && !state.userPaused && vxLive < 0 && state.soloSlot && state.soloSlot.media){
+      voicePlay(state.soloSlot, false);
+      vlg('点按恢复声音');
+    }
+  } catch (e) {}
   const stopped = list.filter(s => s.media.paused && !s._thr);
   if (stopped.length >= Math.max(2, Math.ceil(list.length * 0.5))) {
     stopped.forEach(s => { const p = s.media.play(); if (p && p.catch) p.catch(() => {}); });
@@ -8237,7 +8247,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v38 负载看门狗</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v39 删格续声</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
