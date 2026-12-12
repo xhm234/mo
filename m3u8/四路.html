@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 19:45 看门狗已关';
+const APP_BUILD = '2026-12-12 20:10 视口记录';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -8267,7 +8267,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v40 看门狗已关</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v41 视口记录</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8410,6 +8410,18 @@ if ('serviceWorker' in navigator) {
                ' gm=' + (state.globalMuted ? 1 : 0) + ' mm=' + ((function(){ try { return (mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())) ? 1 : 0; } catch (e) { return '?'; } })()) +
                ' up=' + (state.userPaused ? 1 : 0) + ' ar=' + (state.autoRotate === false ? 0 : 1) +
                ' thr=' + (state.throttleLimit || 0) + '/' + (function(){ try { return thrCount(); } catch (e) { return '?'; } })() +
+               ' vh=' + innerWidth + 'x' + innerHeight +
+               (function(){
+                 try {
+                   var fsEl = document.querySelector('.slot.fs');
+                   if (!fsEl) return '';
+                   var r = fsEl.getBoundingClientRect();
+                   var v = fsEl.querySelector('video');
+                   var vr = v ? v.getBoundingClientRect() : null;
+                   return ' FS=' + Math.round(r.top) + '..' + Math.round(r.bottom) +
+                          (vr ? ' vid=' + Math.round(vr.width) + 'x' + Math.round(vr.height) : '');
+                 } catch (e) { return ''; }
+               })() +
                ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
@@ -8419,6 +8431,18 @@ if ('serviceWorker' in navigator) {
     });
     lg(line);
   }, 3000);
+
+  /* 视口尺寸一变就记一行。全屏能不能吃到屏幕底部，全看这个数——
+     之前只在载入时记一次，所以"某次突然铺满了"这种情况没法回查 */
+  var _lastVW = innerWidth, _lastVH = innerHeight;
+  setInterval(function(){
+    if (innerWidth !== _lastVW || innerHeight !== _lastVH){
+      lg('视口变化 ' + _lastVW + 'x' + _lastVH + ' -> ' + innerWidth + 'x' + innerHeight +
+         ' client=' + document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight +
+         ' 屏=' + screen.width + 'x' + screen.height);
+      _lastVW = innerWidth; _lastVH = innerHeight;
+    }
+  }, 500);
 
   lg('==== 页面载入 ====');
   lg('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
