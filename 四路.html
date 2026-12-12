@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 21:05 全屏视口探针';
+const APP_BUILD = '2026-12-12 21:35 视口修复实验';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2998,37 +2998,106 @@ class Slot {
     this._probeFsViewport();
   }
 
-  /* 全屏后量一次视口：够不够铺满整块屏。
-     差出来的那几十 pt 就是因为浏览器把状态栏/工具栏从画布里扣掉了，
-     这时不做任何"拉伸"，只做一次轻量重排试探，并把结论写进日志。 */
+  /* ── 视口实测 ──
+     iOS 主屏模式偶尔只给 793 而屏幕是 852，底部 59pt 画不进去（WebKit bug 323403）。
+     这里不再猜 CSS，改成"量-试-量"：每做一个候选动作就量一次，
+     哪个动作让视口变回 852 就记下来，日志里直接写清。 */
+  _sentinelBox(){
+    try {
+      if (!this._sentinel || !this._sentinel.isConnected){
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:0;pointer-events:none;opacity:0;z-index:0';
+        document.body.appendChild(d);
+        this._sentinel = d;
+      }
+      return Math.round(this._sentinel.getBoundingClientRect().bottom);
+    } catch (e) { return -1; }
+  }
+
+  _measureViewport(tag){
+    const vv = window.visualViewport;
+    const inner = Math.round(innerHeight);
+    const vvh = vv ? Math.round(vv.height) : -1;
+    const sb = this._sentinelBox();
+    const layer = Math.round(this.el.getBoundingClientRect().height || 0);
+    const full = Math.round((screen.height || 0) * (window.devicePixelRatio >= 2 ? 1 : 1));
+    vlg('视口@' + tag + ' inner=' + inner + ' vv=' + vvh + ' 固定底=' + sb +
+        ' 层=' + layer + ' 屏=' + full + (full && full - inner > 8 ? ' 缺 ' + (full - inner) + 'pt' : ' 齐'));
+    return { inner: inner, vv: vvh, sb: sb, layer: layer, full: full };
+  }
+
+  _viewportFixed(){
+    const full = Math.round(screen.height || 0);
+    if (!full) return true;
+    return full - Math.round(innerHeight) <= 8;
+  }
+
+  /* 依次试候选动作，每步都量，谁修好了就停 */
+  async _autoFixViewport(){
+    if (this._viewFixing) return;
+    this._viewFixing = true;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      this._measureViewport('初');
+      if (this._viewportFixed()) { this._viewFixing = false; return; }
+
+      /* 动作1：临时允许滚动 + scrollTo，逼浏览器重算可视区 */
+      try {
+        const de = document.documentElement, bd = document.body;
+        const bak = [de.style.height, de.style.overflow, bd.style.height, bd.style.overflow];
+        de.style.height = '101%'; de.style.overflow = 'auto';
+        bd.style.height = '101%'; bd.style.overflow = 'auto';
+        window.scrollTo(0, 1); window.scrollTo(0, 0); window.scrollTo(0, 1);
+        await sleep(60);
+        de.style.height = bak[0]; de.style.overflow = bak[1];
+        bd.style.height = bak[2]; bd.style.overflow = bak[3];
+        window.scrollTo(0, 0);
+      } catch (e) {}
+      await sleep(260);
+      this._measureViewport('动作1滚动');
+      if (this._viewportFixed()) { toast('已铺满（滚动触发）'); this._viewFixing = false; return; }
+
+      /* 动作2：把全屏层踢出合成层，再回来 */
+      try {
+        this.el.style.transform = 'translateZ(0)';
+        void this.el.offsetHeight;
+        await sleep(60);
+        this.el.style.transform = '';
+      } catch (e) {}
+      await sleep(260);
+      this._measureViewport('动作2合成层');
+      if (this._viewportFixed()) { toast('已铺满（合成层触发）'); this._viewFixing = false; return; }
+
+      /* 动作3：改一下 meta viewport 再改回去，强制重排视口 */
+      try {
+        const mm = document.querySelector('meta[name="viewport"]');
+        if (mm) {
+          const c = mm.getAttribute('content') || '';
+          mm.setAttribute('content', c.replace('viewport-fit=cover', 'viewport-fit=cover, shrink-to-fit=no'));
+          await sleep(80);
+          mm.setAttribute('content', c);
+        }
+      } catch (e) {}
+      await sleep(320);
+      this._measureViewport('动作3meta');
+      if (this._viewportFixed()) { toast('已铺满（meta 触发）'); this._viewFixing = false; return; }
+
+      this._measureViewport('全试完');
+      toast('底部仍缺 ' + (Math.round(screen.height) - Math.round(innerHeight)) + 'pt：是 iOS 少分配了渲染高度，切出去再回来可恢复');
+    } finally {
+      this._viewFixing = false;
+    }
+  }
+
   _probeFsViewport(){
     if (this._probeTimer) clearTimeout(this._probeTimer);
     this._probeTimer = setTimeout(() => {
-      const full = Math.round(screen.height || 0);
-      const gap = () => full - Math.round(innerHeight);
-      let g = gap();
-      vlg('全屏视口 ' + innerWidth + 'x' + innerHeight + ' / 屏 ' + screen.width + 'x' + full +
-          (g > 8 ? '  底部差 ' + g + 'pt（未铺满）' : '  已铺满'));
-      if (g <= 8) return;
-      /* 轻量重排：只碰布局容器高度，不动 video，不会中断播放 */
-      try {
-        const st = document.querySelector('.stage');
-        if (st){
-          st.style.height = '100.5%';
-          void st.offsetHeight;
-          st.style.height = '';
-          void st.offsetHeight;
-        }
-      } catch (e) {}
-      setTimeout(() => {
-        const g2 = gap();
-        vlg('重排后视口 ' + innerWidth + 'x' + innerHeight + (g2 > 8 ? '  仍差 ' + g2 + 'pt' : '  已铺满'));
-        if (g2 > 8 && !state._fsTipShown){
-          state._fsTipShown = true;
-          toast('底部差 ' + g2 + 'pt：切到别的 App 再回来就铺满了');
-        }
-      }, 400);
-    }, 400);
+      const m = this._measureViewport('全屏');
+      if (m.full && m.full - m.inner > 8) {
+        vlg('全屏未铺满，开始试修复');
+        this._autoFixViewport();
+      }
+    }, 500);
   }
 
   exitFullscreen() {
@@ -8301,7 +8370,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v43 视口探针</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v44 视口修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
