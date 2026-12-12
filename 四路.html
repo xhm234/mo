@@ -1170,7 +1170,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 07:50';
+const APP_BUILD = '2026-12-12 10:10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3701,6 +3701,15 @@ function gridNext(from) {
   /* 下一路从头播：它可能正循环在中间，不归零就会"只剩几秒马上又跳走" */
   try { next.media.currentTime = 0; } catch (e) {}
   safePlaySlot(next);
+  /* 切过去的头几帧最容易被打断：80 毫秒后再确认一次确实在播 */
+  setTimeout(() => {
+    const m2 = next.media;
+    if (!m2 || state.soloSlot !== next || state.userPaused || state.globalMuted) return;
+    if (!m2.paused) return;
+    m2.muted = false;
+    const p2 = m2.play();
+    if (p2 && p2.catch) p2.catch(() => {});
+  }, 80);
   refreshWakeLock();
 }
 /* 主动交棒：白框那一路全程 loop=true，永远不会 ended，
@@ -3714,8 +3723,10 @@ setInterval(() => {
   const m = s.media;
   if (!isFinite(m.duration) || m.duration <= 0) return;
 
-  /* 卡住保护：白框 3 秒不动也切走，避免整个轮播停死 */
-  if (Math.abs(m.currentTime - _gStuckT) < 0.03) {
+  /* 卡住保护：只在"确实在播、但时间不走"时才算卡住。
+     被暂停的（p=1）不切走，交给下面的巡检去拉起来 ——
+     以前这里不区分，结果新主窗一暂停就被当成卡住，三秒一跳 */
+  if (!m.paused && Math.abs(m.currentTime - _gStuckT) < 0.03) {
     if (!_gStuckAt) _gStuckAt = Date.now();
     else if (Date.now() - _gStuckAt > 3000) { _gStuckAt = 0; gridNext(s); return; }
   } else { _gStuckAt = 0; _gStuckT = m.currentTime; }
@@ -3724,6 +3735,19 @@ setInterval(() => {
     gridNext(s);
   }
 }, 120);
+
+/* 白框巡检：从静音切到出声时 iOS 会把这个视频暂停掉，
+   表现就是"线框在那一格但画面不动"，必须单独盯住它 */
+setInterval(() => {
+  if (state.userPaused || state.globalMuted) return;
+  if (document.querySelector('.slot.fs')) return;
+  const s = state.soloSlot;
+  if (!s || s.isMmSlot || !s.media) return;
+  if (!s.media.paused) return;
+  s.media.muted = false;
+  const p = s.media.play();
+  if (p && p.catch) p.catch(() => {});
+}, 700);
 
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
@@ -7851,7 +7875,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v26 带日志</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v27 白框巡检</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
