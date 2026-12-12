@@ -38,7 +38,9 @@ body{height:100vh;height:100dvh;overscroll-behavior:none}
 .stage{position:fixed;top:0;right:0;bottom:0;left:0;display:grid;height:auto;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);gap:var(--gap)}
 body.fs-web .stage{padding:0;gap:0}
 /* 主屏幕（standalone）里按真实屏幕高度铺满，避免 dvh 比屏幕矮导致底部留黑边 */
-html.standalone .stage{bottom:auto;height:var(--app-h,100vh)}
+/* 网格布局一律按真实可视高度均分：宁可整体少 59pt（系统不给），
+   也不要把舞台硬拉到屏幕高，那样最后一行会超出可视区被切掉，看着比上面几格矮 */
+html.standalone .stage{bottom:0;height:auto}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
@@ -1195,7 +1197,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 02:10 布局入日志';
+const APP_BUILD = '2026-12-13 02:50 网格均分';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3074,7 +3076,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v51 布局入日志';
+      t.textContent = '344553 + v52 网格均分';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8445,7 +8447,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v51 布局入日志</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v52 网格均分</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8459,7 +8461,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v51 布局入日志';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v52 网格均分';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8586,26 +8588,19 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 <script>
-/* 舞台高度自愈：主屏模式下偶尔 --app-h 算得比真实屏幕矮，
-   表现就是最下面一行没铺到底、底下留一条黑。这里每秒量一次，差得多就拉回去。 */
+/* 舞台高度校正：让网格容器严格等于当前可视高度。
+   注意是"等于视口"，不是"等于屏幕"——屏幕比视口高的那 59pt 是 iOS 不给画的，
+   硬拉过去只会让最后一行超出可视区、被裁掉一截，整排看起来不齐。 */
 (function(){
-  function trueH(){
-    var sc = window.screen || {};
-    var land = (window.innerWidth || 0) > (window.innerHeight || 0);
-    var h = Math.max(window.innerHeight || 0, (land ? sc.width : sc.height) || 0);
-    return Math.round(h);
-  }
   function fit(){
     try {
       var st = document.getElementById('stage');
       if (!st) return;
-      var h = trueH();
+      var h = Math.round(window.innerHeight || 0);
       if (!h) return;
-      var r = st.getBoundingClientRect();
-      if (r.height < h - 8){
-        document.documentElement.style.setProperty('--app-h', h + 'px');
+      if (Math.abs(st.getBoundingClientRect().height - h) > 3){
         st.style.height = h + 'px';
-        if (window.__lg) window.__lg('舞台高度修正 ' + Math.round(r.height) + ' -> ' + h);
+        if (window.__lg) window.__lg('舞台对齐视口 ' + h);
       }
     } catch (e) {}
   }
@@ -8613,6 +8608,13 @@ if ('serviceWorker' in navigator) {
   setInterval(fit, 1000);
   window.addEventListener('resize', function(){ setTimeout(fit, 60); });
   window.addEventListener('orientationchange', function(){ setTimeout(fit, 300); });
+})();
+
+/* 全屏以外的 .slot 一律不允许撑出舞台：行高由 1fr 均分，内容再高也只在内里滚动/裁切 */
+(function(){
+  var css = document.createElement('style');
+  css.textContent = '#stage>.slot:not(.fs){max-height:100%;min-height:0}';
+  document.head.appendChild(css);
 })();
 
 /* 播放日志：只记录，不影响播放逻辑 */
