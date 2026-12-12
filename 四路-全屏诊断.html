@@ -8228,6 +8228,7 @@ if ('serviceWorker' in navigator) {
     L(fs ? '==== 进入全屏 ====' : '==== 退出全屏 ====');
     dims('  尺寸'); probe();
     if (!fs) return;
+    setTimeout(function(){ hitTest('全屏可见性'); }, 800);
     var r = fs.getBoundingClientRect();
     L('全屏层 ' + px(r.width) + 'x' + px(r.height) + ' top=' + px(r.top) + ' bottom=' + px(r.bottom));
     var v = fs.querySelector('video');
@@ -8244,9 +8245,26 @@ if ('serviceWorker' in navigator) {
         var kCover = Math.max(sw / v.videoWidth, sh / v.videoHeight);
         L('按比例算 完整显示=' + px(v.videoWidth * kContain) + 'x' + px(v.videoHeight * kContain) +
           '（上下/左右留黑）  铺满=' + px(v.videoWidth * kCover) + 'x' + px(v.videoHeight * kCover) + '（裁边）');
+        L('视频原始 ' + v.videoWidth + 'x' + v.videoHeight + ' 比例=' + (v.videoWidth / v.videoHeight).toFixed(3) +
+          ' 屏幕比例=' + (screen.width / screen.height).toFixed(3));
       }
     }
   }, 300);
+  /* 可见性探针：直接在屏幕各个高度上"戳"一下，看那一行到底有没有东西。
+     这是判断"元素写着 852、但下面 59pt 根本画不出来"的唯一硬证据 */
+  function hitTest(tag){
+    var H = window.screen.height;
+    var ys = [1, 700, 780, 792, 793, 800, 850, H - 1];
+    var out = [];
+    ys.forEach(function(y){
+      var el = null;
+      try { el = document.elementFromPoint(19, y); } catch (e) {}
+      out.push('y=' + y + '→' + (el ? ((el.className || el.tagName) + '').split(' ')[0] : 'null视口外'));
+    });
+    L(tag + ' ' + out.join(' | '));
+    L(tag + ' 视口 innerH=' + window.innerHeight + ' clientH=' + document.documentElement.clientHeight +
+      ' screenH=' + H + ' scrollY=' + window.scrollY + ' bodyH=' + document.body.scrollHeight);
+  }
   setInterval(function(){
     var fs = document.querySelector('.slot.fs');
     if (!fs) return;
