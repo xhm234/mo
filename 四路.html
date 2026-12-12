@@ -1181,7 +1181,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 22:35 转屏恢复';
+const APP_BUILD = '2026-12-12 23:10 精简默认隐藏';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3039,7 +3039,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v46 转屏恢复';
+      t.textContent = '344553 + v47 精简';
       t.style.background = '';
       t.style.color = '';
     }
@@ -3125,6 +3125,7 @@ class Slot {
   }
 
   _probeFsViewport(){
+    if (!window.DIAG_ON) return;
     if (this._probeTimer) clearTimeout(this._probeTimer);
     this._probeTimer = setTimeout(() => {
       const m = this._measureViewport('全屏');
@@ -8406,14 +8407,65 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v46 转屏恢复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}</style><div id="verTag">344553 + v47 精简</div>
+<script>
+/* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
+(function(){
+  var t = document.getElementById('verTag');
+  if (!t) return;
+  var tid = 0;
+  t.addEventListener('pointerdown', function(ev){
+    ev.stopPropagation();
+    clearTimeout(tid);
+    tid = setTimeout(function(){
+      window.DIAG_ON = !window.DIAG_ON;
+      if (window.DIAG_ON) window.__diagStart();
+      else window.__diagStart();
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v47 精简';
+    }, 1200);
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
+    t.addEventListener(ev, function(pe){ try { pe.stopPropagation(); } catch (e) {} clearTimeout(tid); });
+  });
+})();
+</script><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+
+<script>
+/* ================= 诊断总开关 =================
+   默认 false：
+     · 屏幕上只留左上角版本号，白框/嗓/各格时间这些读数全部不显示
+     · 日志系统、3 秒 tick 采样、500ms 视口采样、全屏视口探针 全部不启动（不占 CPU）
+   需要排错时二选一：
+     ① 长按左上角版本号约 1.2 秒 —— 当场打开诊断（再长按一次关闭）
+     ② 把下面这行的 false 改成 true，重新发布一版
+   打开后右上角会出现"日志"按钮，左上角出现读数面板。 */
+window.DIAG_ON = false;
+window.__diagStarters = [];
+window.__diagStart = function(){
+  (window.__diagStarters || []).forEach(function(f){ try { f(); } catch (e) {} });
+  try {
+    var b = document.getElementById('lgBtn');
+    if (b) b.style.display = window.DIAG_ON ? '' : 'none';
+    var d = document.getElementById('dbgTag');
+    if (d && !window.DIAG_ON) d.style.display = 'none';
+  } catch (e) {}
+};
+</script>
 
 <script>
 (function(){
   var el=document.getElementById('dbgTag');
+  if (!el) return;
   var _h=[];   /* 每路 4 秒增量，用来看时间到底走没走 */
-  setInterval(function(){
+  var _dbgOn = false;
+  function startDbg(){
+    if (_dbgOn) return;
+    _dbgOn = true;
+    setInterval(tickDbg, 400);
+  }
+  function tickDbg(){
     if(!el) return;
+    if(!window.DIAG_ON){ el.style.display='none'; return; }
     var slots=[].slice.call(document.querySelectorAll('.slot'));
     var host=document.querySelector('.slot.fs') || document.querySelector('.slot.active');
     if(!host){ el.style.display='none'; return; }
@@ -8438,7 +8490,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     var _vv=(typeof VX!=='undefined'&&vxLive>=0)?VX[vxLive]:null;
     el.textContent='白:'+act+' 嗓:'+solo+' 声:'+(_vv?((_vv.paused?'停':'播')+'v'+(_vv.volume||0).toFixed(2)):'无')+' mute:'+(v.muted?1:0)+' 停:'+stopped+'\n'+parts.join('  ')+'\nΔ4s:'+dparts.join('/');
     el.style.whiteSpace='pre';
-  },400);
+  }
+  if (window.DIAG_ON) startDbg();
+  else window.__diagStarters.push(function(){ el.style.display='block'; startDbg(); });
 })();
 </script>
 
@@ -8474,7 +8528,7 @@ if ('serviceWorker' in navigator) {
 #lgBar button{flex:1;padding:12px 5px;border:0;border-radius:6px;background:#0ff;color:#000;font-weight:700;font-size:13px}
 #lgBar button.g{background:#333;color:#ddd}
 </style>
-<div id="lgBtn">日志</div>
+<div id="lgBtn" style="display:none">日志</div>
 <div id="lgBox">
   <textarea id="lgText" readonly spellcheck="false"></textarea>
   <div id="lgBar">
@@ -8494,6 +8548,8 @@ if ('serviceWorker' in navigator) {
     return ((performance.now() - T0) / 1000).toFixed(1);
   }
   function lg(m){
+    /* 诊断关闭时连字符串都不拼，彻底不运行 */
+    if (!window.DIAG_ON) return;
     LOG.push(stamp() + 's ' + m);
     if (LOG.length > 1500) LOG.shift();
     dirty = true;
@@ -8527,8 +8583,9 @@ if ('serviceWorker' in navigator) {
     }, true);
   });
 
-  /* 每 3 秒采样：看的是一路到底还在不在走 */
-  setInterval(function(){
+  /* 每 3 秒采样：看的是一路到底还在不在走（诊断关闭时不启动） */
+  function tickLoop(){
+    if (!window.DIAG_ON) return;
     if (typeof state === 'undefined' || !state.slots) return;
     var ss = state.slots;
     if (!ss.length) return;
@@ -8569,12 +8626,15 @@ if ('serviceWorker' in navigator) {
               ' e=' + (m.ended ? 1 : 0) + ' m=' + (m.muted ? 1 : 0) + ' lp=' + (m.loop ? 1 : 0) + '} ';
     });
     lg(line);
-  }, 3000);
+  }
+  if (window.DIAG_ON) setInterval(tickLoop, 3000);
+  else window.__diagStarters.push(function(){ setInterval(tickLoop, 3000); });
 
   /* 视口尺寸一变就记一行。全屏能不能吃到屏幕底部，全看这个数——
      之前只在载入时记一次，所以"某次突然铺满了"这种情况没法回查 */
   var _lastVKey = '';
-  setInterval(function(){
+  function vpLoop(){
+    if (!window.DIAG_ON) return;
     var _vv = window.visualViewport;
     var _key = innerWidth + 'x' + innerHeight +
                ' 布局=' + document.documentElement.clientHeight +
@@ -8585,7 +8645,9 @@ if ('serviceWorker' in navigator) {
       if (_lastVKey) lg('视口采样 ' + _lastVKey + ' -> ' + _key + ' 屏=' + screen.width + 'x' + screen.height);
       _lastVKey = _key;
     }
-  }, 500);
+  }
+  if (window.DIAG_ON) setInterval(vpLoop, 500);
+  else window.__diagStarters.push(function(){ setInterval(vpLoop, 500); });
 
   lg('==== 页面载入 ====');
   lg('UA ' + navigator.userAgent.replace(/\s+/g, ' ').slice(0, 160));
