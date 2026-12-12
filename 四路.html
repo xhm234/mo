@@ -1159,6 +1159,7 @@ const state = {
   mainSlot: null,
   soloSlot: null,
   voiceMode: true,
+  autoRotate: true,   /* 自动轮播：手动点某一格后置 false，白框锁在那一格不再自己走 */
   curPreset: null,
   filterCount: 0,
   globalMuted: true,
@@ -1174,7 +1175,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 14:20 巡检绕开主次';
+const APP_BUILD = '2026-12-12 15:10 点击锁路';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2189,9 +2190,18 @@ class Slot {
         const owns = !this.isMmSlot && state.soloSlot === this && !state.globalMuted;
         if (isIdle) {
           /* 已经是白框那一路：点一下只把控制条叫出来，不动播放 */
-          if (owns) { showCtrl(this); return; }
+          if (owns) {
+            /* 已经是白框那一路：点一下只把控制条叫出来；
+               如果是手动锁定状态，这一下就是解除锁定、恢复自动轮播 */
+            if (state.autoRotate === false) { state.autoRotate = true; toast('已恢复自动轮播'); }
+            showCtrl(this);
+            return;
+          }
           /* 点别的格子：声音和选中一起夺过来；停在结尾的直接从头播，不然点了没反应 */
           activateSlot(this);
+          /* 手动点选 = 锁在这一路，白框不再自己往下走（再点它一次恢复轮播） */
+          state.autoRotate = false;
+          toast('已锁定第' + (this.index + 1) + '路 · 再点它恢复轮播');
           /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
           try { if (this.media) this.media.currentTime = 0; } catch (e) {}
           if (this.media && !state.globalMuted) safePlaySlot(this);
@@ -3683,6 +3693,7 @@ document.addEventListener('ended', e => {
   }
   /* 只有"正在出声"的那一格才触发轮换，其它格子该怎么循环怎么循环 */
   if (state.soloSlot !== s || state.globalMuted) return;
+  if (state.autoRotate === false) return;   /* 手动锁定：ended 也不切走 */
   gridNext(s);
 }, true);
 
@@ -3698,7 +3709,7 @@ function mkVoiceEl(){
   v.playsInline = true;
   v.setAttribute('playsinline', '');
   v.setAttribute('webkit-playsinline', '');
-  v.muted = true; v.loop = false; v.preload = 'auto';
+  v.muted = true; v.loop = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none';
   document.body.appendChild(v);
   return v;
@@ -3809,6 +3820,7 @@ setInterval(function(){
       try { voicePlay(s, false); } catch (e) {}
       return;
     }
+    if (gap > 0.35){ try { cur.currentTime = s.media.currentTime; } catch (e) {} }
   }
   if (cur.paused){
     var p = cur.play();
@@ -3869,6 +3881,7 @@ let _gStuckAt = 0, _gStuckT = -1;
 setInterval(() => {
   if (document.querySelector('.slot.fs')) return;   /* 全屏由 _fsStep 自己管 */
   if (state.globalMuted || state.userPaused) return;
+  if (state.autoRotate === false) { _gStuckAt = 0; return; }   /* 手动锁定：不交棒，让它自己循环 */
   const s = state.soloSlot;
   if (!s || s.isMmSlot || !s.media) return;
   const m = s.media;
@@ -3892,6 +3905,7 @@ setInterval(() => {
   if (state.globalMuted) return;
   if (document.querySelector('.slot.fs')) return;
   const s = state.soloSlot;
+  if (state.autoRotate === false) return;
   if (!s || s.isMmSlot || !s.media || !s.media.ended) return;
   if (Date.now() - (s._rotAt || 0) < 1600) return;
   gridNext(s);
@@ -8040,7 +8054,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v31 巡检修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v32 点击锁路</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8169,7 +8183,7 @@ if ('serviceWorker' in navigator) {
     var _v = (typeof VX !== 'undefined' && vxLive >= 0) ? VX[vxLive] : null;
     var line = 'tick solo=' + (state.soloSlot ? (ss.indexOf(state.soloSlot) + 1) : 0) +
                ' gm=' + (state.globalMuted ? 1 : 0) + ' mm=' + ((function(){ try { return (mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())) ? 1 : 0; } catch (e) { return '?'; } })()) +
-               ' up=' + (state.userPaused ? 1 : 0) +
+               ' up=' + (state.userPaused ? 1 : 0) + ' ar=' + (state.autoRotate === false ? 0 : 1) +
                ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
