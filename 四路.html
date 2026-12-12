@@ -1175,7 +1175,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 15:40 画中画';
+const APP_BUILD = '2026-12-12 16:05 声音稳态';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2844,6 +2844,10 @@ class Slot {
     /* iPhone 上的 Safari 不认标准的 requestPictureInPicture（那个基本是桌面 Chrome 的接口），
        它走的是 WebKit 私有这一套：webkitSupportsPresentationMode / webkitSetPresentationMode。
        以前这里只判断标准接口，在 iPhone 上要么报"不支持"，要么直接抛错变成"启动失败"。 */
+    vlg('PIP 入口 模式=' + (m.webkitPresentationMode || '无') + ' 就绪=' + m.readyState +
+        ' 暂停=' + (m.paused ? 1 : 0) + ' 静音=' + (m.muted ? 1 : 0) +
+        ' wk支持=' + (typeof m.webkitSupportsPresentationMode === 'function' ? (m.webkitSupportsPresentationMode('picture-in-picture') ? 1 : 0) : '无') +
+        ' 标准=' + (document.pictureInPictureEnabled ? 1 : 0));
     const canWk = (typeof m.webkitSupportsPresentationMode === 'function') &&
                   m.webkitSupportsPresentationMode('picture-in-picture');
     if (canWk || typeof m.webkitPresentationMode === 'string') {
@@ -2852,7 +2856,7 @@ class Slot {
         m.webkitSetPresentationMode(now === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
         toast(now === 'picture-in-picture' ? '已退出画中画' : '已进入画中画');
       } catch (e) {
-        toast('画中画启动失败：' + ((e && e.name) || 'WebKit'));
+        vlg('PIP 失败 ' + ((e && e.name) || 'WebKit') + ' ' + ((e && e.message) || '')); toast('画中画启动失败：' + ((e && e.name) || 'WebKit'));
       }
       return;
     }
@@ -3730,6 +3734,9 @@ function mkVoiceEl(){
   v.setAttribute('webkit-playsinline', '');
   v.muted = true; v.loop = true; v.preload = 'auto';
   v.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none';
+  /* 记一下正在 seek，避免每 700ms 重复下发 currentTime 把播放打断 */
+  v.addEventListener('seeking', () => { v._seeking = true; });
+  v.addEventListener('seeked', () => { v._seeking = false; });
   document.body.appendChild(v);
   return v;
 }
@@ -3796,6 +3803,18 @@ function voicePlay(slot, fromZero){
     armSpareVoice(slot);
     return;
   }
+  /* 已经就是这一路在响：只对齐时间，绝不重新装源。
+     以前这里一旦条件没命中就翻到另一条通道重装，result = 每 1.5 秒"装源/切播"一次，
+     声音被反复打断、AbortError 刷屏，解码器也被拖垮。 */
+  var liveEl0 = VX[vxLive];
+  if (liveEl0 && liveEl0.dataset.url === url && !liveEl0.muted){
+    var d0 = (liveEl0.currentTime || 0) - target;
+    if (Math.abs(d0) > 0.35 && !liveEl0._seeking){ try { liveEl0.currentTime = target; } catch (e) {} }
+    if (liveEl0.paused){ var pl0 = liveEl0.play(); if (pl0 && pl0.catch) pl0.catch(() => {}); }
+    if (liveEl0.volume < 0.99) fadeEl(liveEl0, liveEl0.volume || 0, 1, 160);
+    vxWantIdx = state.slots.indexOf(slot);
+    return;
+  }
   var oldEl = VX[vxLive];
   var ni = vxLive === 0 ? 1 : 0;
   var newEl = VX[ni];
@@ -3831,21 +3850,26 @@ setInterval(function(){
     if (!cur.paused) { try { cur.pause(); } catch (e) {} }
     return;
   }
-  /* 静止或静音解除后，跟"白框那一路"重新对齐，别放错位置 */
+  /* 跟"白框那一路"对齐。只有源不对时才换通道；源对就只拉时间，绝不反复装源。 */
   var s = state.soloSlot;
   if (s && s.media){
-    var gap = Math.abs((cur.currentTime || 0) - (s.media.currentTime || 0));
-    if (cur.paused || gap > 1.2){
+    var wantUrl = vxUrlOf(s);
+    if (!wantUrl) return;
+    if (cur.dataset.url !== wantUrl || !cur.readyState){
       try { voicePlay(s, false); } catch (e) {}
       return;
     }
-    if (gap > 0.35){ try { cur.currentTime = s.media.currentTime; } catch (e) {} }
+    var mt = s.media.currentTime || 0;
+    var gap = (cur.currentTime || 0) - mt;
+    if (Math.abs(gap) > 0.35 && !cur._seeking){
+      try { cur.currentTime = mt; } catch (e) {}
+    }
   }
   if (cur.paused){
     var p = cur.play();
     if (p && p.catch) p.catch(() => {});
   }
-}, 500);
+}, 700);
 /* 全屏进出时，把声音还给对应的那一路 */
 function voiceSyncToSolo(){
   if (!state.voiceMode) return;
@@ -8073,7 +8097,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v33 画中画</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v34 声音稳态</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
