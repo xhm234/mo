@@ -1174,7 +1174,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 13:55 主次修复';
+const APP_BUILD = '2026-12-12 14:20 巡检绕开主次';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3926,7 +3926,9 @@ setInterval(() => {
     /* 独立声轨模式下白框那一路也是静音播放，同样要巡检；
        以前这里直接 return，结果主次模式切回来时白框那一路停在那儿没人管 */
     if (s === state.soloSlot && !state.voiceMode) return;    /* 老方案：白框那一路由交棒逻辑管 */
-    if (inMmMode()) { try { if (!s.media.paused) s.media.pause(); } catch (e) {} return; }
+    /* 主次模式自己管播放，这里只让位。以前这里会主动 pause，
+       一旦主次状态没干净退出，六路就永远停在那儿不动了 */
+    if (inMmMode()) return;
     if (s.el.classList.contains('fs')) return;
     s.media.loop = true;
     /* 冻结自愈：iOS 有时 paused=false 但时间不再前进（表面在播、实际挂起） */
@@ -3942,6 +3944,21 @@ setInterval(() => {
     }
   });
 }, 1500);
+
+/* 兜底：iOS 在内存紧张或页面短暂失焦时会把所有 video 一起停掉，
+   而且不一定会发 visibilitychange。只要用户手指碰一下屏幕，
+   就把"大面积停住"的六路一次性拉起来（点击本身就是最可靠的手势）。 */
+document.addEventListener('pointerdown', () => {
+  if (state.userPaused || inMmMode()) return;
+  if (document.querySelector('.slot.fs')) return;
+  const list = (state.slots || []).filter(s => s.media && !s.isMmSlot);
+  if (!list.length) return;
+  const stopped = list.filter(s => s.media.paused);
+  if (stopped.length >= Math.max(2, Math.ceil(list.length * 0.5))) {
+    stopped.forEach(s => { const p = s.media.play(); if (p && p.catch) p.catch(() => {}); });
+    vlg('点按恢复 ' + stopped.length + ' 路');
+  }
+}, true);
 
 $('#bPause').onclick = () => {
   const mm = window.__mmCtl;
@@ -8023,7 +8040,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v30 主次修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v31 巡检修复</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8151,7 +8168,8 @@ if ('serviceWorker' in navigator) {
     if (!ss.length) return;
     var _v = (typeof VX !== 'undefined' && vxLive >= 0) ? VX[vxLive] : null;
     var line = 'tick solo=' + (state.soloSlot ? (ss.indexOf(state.soloSlot) + 1) : 0) +
-               ' gm=' + (state.globalMuted ? 1 : 0) +
+               ' gm=' + (state.globalMuted ? 1 : 0) + ' mm=' + ((function(){ try { return (mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())) ? 1 : 0; } catch (e) { return '?'; } })()) +
+               ' up=' + (state.userPaused ? 1 : 0) +
                ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
