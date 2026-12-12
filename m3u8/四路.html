@@ -1175,7 +1175,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 17:35 删光静音';
+const APP_BUILD = '2026-12-12 18:00 白框顺移';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -2767,6 +2767,22 @@ class Slot {
     /* 清空的是正在出声的那一路，或者清完之后一路都不剩了 → 立刻掐声音 */
     try {
       if (state.soloSlot === this || !(state.slots || []).some(function(x){ return x && x.media; })) voiceKill('清空此路');
+    } catch (e) {}
+    /* 清掉的正好是白框那一格 → 白框必须顺移到下一格有内容的，
+       否则白框永远停在一个空位上，交棒逻辑因为"白框没有 media"直接 return，整个轮播就死在那儿了 */
+    try {
+      if (state.soloSlot === this){
+        const rest = (state.slots || []).filter(x => x && x !== this && x.media && x.el.style.display !== 'none');
+        if (rest.length){
+          const me = state.slots.indexOf(this);
+          const nxt = rest.find(x => state.slots.indexOf(x) > me) || rest[0];
+          vlg('清空白框 顺移 -> L' + (state.slots.indexOf(nxt) + 1));
+          activateSlot(nxt, { silent: true });
+        } else {
+          state.soloSlot = null;
+          vlg('清空白框 无路可接，白框置空');
+        }
+      }
     } catch (e) {}
   }
 
@@ -8133,7 +8149,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v36 删光静音</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v37 白框顺移</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
