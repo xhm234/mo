@@ -97,7 +97,10 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
 .slot.fs{height:100vh!important;bottom:auto}
 @supports (height:100lvh){.slot.fs{height:100lvh!important}}
 /* 全屏按原比例完整显示，上下自然留空，左右不裁切；不做裁切也不做拉伸 */
-.slot.fs .screen video{object-fit:contain}
+.slot.fs .screen video{object-fit:cover}
+/* 全屏要"铺满整块屏"，不是"完整显示"：
+   contain 在 393x852 的竖屏上会给 9:16 的片子留出上下各 76pt 黑边，
+   看起来就是"没占满"。改成 cover 按高度铺满、左右各裁一点。 */
 /* 全屏时这一格带了 active 类，把隐藏的工具栏/进度条又显示出来了，白占 89px，
    画面只剩 763 高（比可视区 793 还少 30）。全屏里控制条本来就是悬浮层，这两条一律隐藏 */
 .slot.fs .tool-row{display:none!important}
@@ -1171,7 +1174,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-12 12:35 全屏诊断';
+const APP_BUILD = '2026-12-12 12:55 铺满诊断';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -8008,7 +8011,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v28 全屏诊断</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:none}</style><div id="verTag">344553 + v29 铺满诊断</div><div id="dbgTag" style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 ui-monospace,monospace;color:#0ff;background:rgba(0,0,0,.7);padding:4px 7px;border-radius:6px;pointer-events:none;display:none}">-</div>
 
 <script>
 (function(){
@@ -8188,34 +8191,21 @@ if ('serviceWorker' in navigator) {
 </script>
 
 <script>
-/* ===== 全屏诊断（只读，不改任何布局与播放逻辑） ===== */
+/* ===== 全屏诊断（只读） ===== */
 (function(){
   function L(t){ try { window.__lg && window.__lg('[DIAG] ' + t); } catch (e) {} }
   function mm(q){ try { return window.matchMedia(q).matches ? 1 : 0; } catch (e) { return -1; } }
   function px(v){ return Math.round((v || 0) * 10) / 10; }
-
-  function head(){
-    L('standalone=' + (navigator.standalone ? 1 : 0) +
-      ' display=standalone:' + mm('(display-mode: standalone)') +
-      ' fullscreen:' + mm('(display-mode: fullscreen)') +
-      ' minimal-ui:' + mm('(display-mode: minimal-ui)'));
-    var ms = [].slice.call(document.querySelectorAll('meta[name]')).map(function(m){
-      return m.getAttribute('name') + '="' + (m.getAttribute('content') || '') + '"';
-    });
-    L('meta: ' + ms.join(' | '));
-    var mani = document.querySelector('link[rel="manifest"]');
-    L('manifest: ' + (mani ? mani.getAttribute('href') : '无'));
-  }
   function dims(tag){
     var vv = window.visualViewport;
     L(tag + ' inner=' + window.innerWidth + 'x' + window.innerHeight +
       ' clientH=' + document.documentElement.clientHeight +
-      ' scrollH=' + document.documentElement.scrollHeight +
       ' screen=' + screen.width + 'x' + screen.height +
       ' dpr=' + window.devicePixelRatio +
+      ' standalone=' + (navigator.standalone ? 1 : 0) +
+      ' display=' + (mm('(display-mode: standalone)') ? 'standalone' : (mm('(display-mode: fullscreen)') ? 'fullscreen' : 'browser')) +
       ' vv=' + (vv ? px(vv.width) + 'x' + px(vv.height) + '@' + px(vv.offsetTop) : '-'));
   }
-  /* 用一个 100vh / 100dvh 的隐形块量出真实可视高度，以及底部安全区 */
   function probe(){
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;left:-9px;top:0;width:1px;height:100vh;pointer-events:none;visibility:hidden';
@@ -8230,50 +8220,43 @@ if ('serviceWorker' in navigator) {
     d.remove(); b.remove();
     L('测高 100vh=' + px(h100) + ' 100dvh=' + px(hd) + ' 底部安全区=' + px(safeB));
   }
-
   var wasFs = false;
-  function reportFs(fs){
-    var r = fs.getBoundingClientRect();
-    L('全屏层 ' + px(r.width) + 'x' + px(r.height) + ' top=' + px(r.top) + ' bottom=' + px(r.bottom) +
-      ' class=' + fs.className);
-    var cs = getComputedStyle(fs);
-    L('全屏层样式 position=' + cs.position + ' inset=' + cs.top + '/' + cs.bottom +
-      ' height=' + cs.height + ' zIndex=' + cs.zIndex);
-    var v = fs.querySelector('video');
-    if (v){
-      var vr = v.getBoundingClientRect();
-      var vc = getComputedStyle(v);
-      L('视频 ' + px(vr.width) + 'x' + px(vr.height) + ' top=' + px(vr.top) + ' bottom=' + px(vr.bottom) +
-        ' fit=' + vc.objectFit + ' t=' + px(v.currentTime) + ' p=' + (v.paused ? 1 : 0) +
-        ' lp=' + (v.loop ? 1 : 0) + ' m=' + (v.muted ? 1 : 0) + ' dur=' + px(v.duration) + ' rs=' + v.readyState);
-    }
-  }
   setInterval(function(){
     var fs = document.querySelector('.slot.fs');
     if (!!fs === wasFs) return;
     wasFs = !!fs;
     L(fs ? '==== 进入全屏 ====' : '==== 退出全屏 ====');
-    dims('  尺寸');
-    probe();
-    if (fs) reportFs(fs);
+    dims('  尺寸'); probe();
+    if (!fs) return;
+    var r = fs.getBoundingClientRect();
+    L('全屏层 ' + px(r.width) + 'x' + px(r.height) + ' top=' + px(r.top) + ' bottom=' + px(r.bottom));
+    var v = fs.querySelector('video');
+    if (v){
+      var vr = v.getBoundingClientRect();
+      var vc = getComputedStyle(v);
+      L('视频 dv=' + (v.videoWidth || 0) + 'x' + (v.videoHeight || 0) +
+        ' 屏幕块 ' + px(vr.width) + 'x' + px(vr.height) +
+        ' top=' + px(vr.top) + ' bottom=' + px(vr.bottom) +
+        ' fit=' + vc.objectFit + ' dur=' + px(v.duration) + ' rs=' + v.readyState);
+      if (v.videoWidth && v.videoHeight){
+        var sw = vr.width, sh = vr.height;
+        var kContain = Math.min(sw / v.videoWidth, sh / v.videoHeight);
+        var kCover = Math.max(sw / v.videoWidth, sh / v.videoHeight);
+        L('按比例算 完整显示=' + px(v.videoWidth * kContain) + 'x' + px(v.videoHeight * kContain) +
+          '（上下/左右留黑）  铺满=' + px(v.videoWidth * kCover) + 'x' + px(v.videoHeight * kCover) + '（裁边）');
+      }
+    }
   }, 300);
-  /* 全屏里每 2 秒记一次那一格的播放状态，看它是怎么停下来的 */
   setInterval(function(){
     var fs = document.querySelector('.slot.fs');
     if (!fs) return;
     var v = fs.querySelector('video');
     if (!v) return;
     L('全屏 tick t=' + px(v.currentTime) + ' p=' + (v.paused ? 1 : 0) + ' e=' + (v.ended ? 1 : 0) +
-      ' lp=' + (v.loop ? 1 : 0) + ' m=' + (v.muted ? 1 : 0) + ' rs=' + v.readyState +
-      ' vx=' + (function(){ try { return (typeof vxLive !== 'undefined' && vxLive >= 0) ? (VX[vxLive].paused ? 'p' : 'r') + (VX[vxLive].volume || 0).toFixed(1) : '0'; } catch (e) { return '?'; } })());
+      ' lp=' + (v.loop ? 1 : 0) + ' m=' + (v.muted ? 1 : 0) + ' dur=' + px(v.duration) + ' rs=' + v.readyState);
   }, 2000);
-
   window.addEventListener('resize', function(){ dims('resize'); });
-  if (window.visualViewport){
-    window.visualViewport.addEventListener('resize', function(){ dims('vv-resize'); });
-  }
-  setTimeout(function(){ L('==== 开机自检 ===='); head(); dims('初始'); probe(); }, 1200);
-  setTimeout(function(){ dims('3秒后'); }, 4200);
+  setTimeout(function(){ L('==== 开机自检 ===='); dims('初始'); probe(); }, 1200);
 })();
 </script>
 </body>
