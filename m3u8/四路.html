@@ -83,8 +83,8 @@ html.standalone .stage{bottom:0;height:auto}
 .mode-dot{position:absolute;bottom:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--accent);display:none;box-shadow:0 0 0 1.5px var(--panel);}
 .icon-btn.on .mode-dot{display:block;}
 /* 点击反馈只给播放 / 暂停 / 声音 / 主次 / 全屏 / 推送这六个按钮，其余不闪不缩 */
-#bPlay,#bPause,#bMute,#bMode,#bFull,#bClip,#bList{transition:transform .12s ease,color .12s ease}
-#bPlay:active,#bPause:active,#bMute:active,#bMode:active,#bFull:active,#bClip:active,#bList:active{transform:scale(.82);color:#c9a6ff}
+#bPlay,#bPause,#bMute,#bMode,#bFull,#bClip,#bList,#bCast{transition:transform .12s ease,color .12s ease}
+#bPlay:active,#bPause:active,#bMute:active,#bMode:active,#bFull:active,#bClip:active,#bList:active,#bCast:active{transform:scale(.82);color:#c9a6ff}
 .icon-btn.tap{color:var(--accent)}
 .icon-btn.tap .mode-dot{display:block;animation:tabDot .45s ease}
 @keyframes tabDot{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.35);opacity:1}100%{transform:scale(1);opacity:1}}
@@ -182,7 +182,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar{
   position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:75;
   display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--panel);border-radius:999px;
-  width:max-content;max-width:322px;
+  width:max-content;max-width:366px;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   touch-action:pan-x pan-y;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .3s;
 }
@@ -653,7 +653,10 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
     <span class="mode-dot"></span>
   </button>
   <button class="icon-btn" id="bList" title="播放列表（单项全屏）">
-    <svg viewBox="0 0 24 24"><path d="M4 6h2v2H4V6zm4 0h12v2H8V6zM4 11h2v2H4v-2zm4 0h12v2H8v-2zM4 16h2v2H4v-2zm4 0h12v2H8v-2z"/></svg>
+    <svg viewBox="0 0 24 24"><path d="M3 6h11v2H3V6zm0 5h11v2H3v-2zm0 5h7v2H3v-2zm13-1v8l6-4-6-4z"/></svg>
+  </button>
+  <button class="icon-btn" id="bCast" title="投屏到其它屏幕">
+    <svg viewBox="0 0 24 24"><path d="M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
   </button>
   <button class="icon-btn" id="bLayout" title="布局">
     <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>
@@ -1200,7 +1203,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 11:20 音量保持';
+const APP_BUILD = '2026-12-13 13:42 倍速投屏';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3080,7 +3083,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v60 音量保持';
+      t.textContent = '344553 + v61 倍速投屏';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8451,7 +8454,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v60 音量保持</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v61 倍速投屏</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8465,7 +8468,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v60 音量保持';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v61 倍速投屏';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8806,7 +8809,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v60：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v61：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9053,6 +9056,9 @@ if ('serviceWorker' in navigator) {
     if (i >= queue.length) i = 0;
     cur = i;
     var it = queue[i];
+    /* 换一条就回到 1×，避免上一条的倍速带到下一条 */
+    speedNow = 1;
+    try { video.playbackRate = 1; } catch (e) {}
     curEl.textContent = '0:00';
     durEl.textContent = '0:00';
     seek.value = 0;
@@ -9184,10 +9190,18 @@ if ('serviceWorker' in navigator) {
   }, true);
 
   /* ---------- 手势 ----------
-     垂直：左半屏上下 = 画面亮度，右半屏上下 = 音量（带竖向指示条）
+     垂直：左半屏上下 = 画面亮度，右半屏上下 = 播放速度（0.5×–2×，带竖向指示条）
      水平：左划 = 下一条，右划 = 上一条；从右边缘起手左划才是拉出列表 */
   var g = { x0: 0, y0: 0, dx: 0, dy: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false, edge: false };
   var volSim = 1;
+  var speedNow = 1;
+  function fmtSpeed(x){ return (Math.round(x * 100) / 100).toString() + '×'; }
+  function applySpeed(v, silent){
+    speedNow = Math.max(0.5, Math.min(2, v));
+    try { video.playbackRate = speedNow; } catch (e) {}
+    showBar('vol', (speedNow - 0.5) / 1.5);
+    if (!silent) hudShow('速度 ' + fmtSpeed(speedNow));
+  }
   function showBar(kind, ratio){
     var el = document.getElementById(kind === 'vol' ? 'plVolInd' : 'plDimInd');
     if (!el) return;
@@ -9208,9 +9222,7 @@ if ('serviceWorker' in navigator) {
     }
     g.active = true; g.moved = false; g.mode = ''; g.dx = 0; g.dy = 0;
     g.x0 = e.clientX; g.y0 = e.clientY;
-    /* 基准必须用自己记的值：iOS 上给 video.volume 赋值会被忽略，读回永远是 1，
-       若拿它当基准，每次滑动都会跳回 100% */
-    g.vol0 = volSim;
+    g.spd0 = speedNow;
     g.dim0 = dimLevel;
     g.edge = e.clientX > window.innerWidth * 0.78;
   }, true);
@@ -9244,15 +9256,9 @@ if ('serviceWorker' in navigator) {
       hudShow('画面亮度 ' + Math.round((1 - d / 0.82) * 100) + '%');
     } else if (g.mode === 'vol'){
       g.moved = true;
-      var v = Math.max(0, Math.min(1, g.vol0 - dy / (window.innerHeight * 0.9)));
-      volSim = v;
-      if (volOK){
-        try { video.volume = v; } catch (er) {}
-        if (v > 0) video.muted = false;
-      }
-      showBar('vol', v);
-      hudShow(volOK ? ('音量 ' + Math.round(v * 100) + '%')
-                    : ('音量 ' + Math.round(v * 100) + '% · 需用机身侧键'));
+      /* iOS 不允许网页改媒体音量，这里做成播放速度：0.5× — 2× */
+      var sp = g.spd0 - dy / (window.innerHeight * 0.9) * 1.5;
+      applySpeed(sp);
     } else if (Math.abs(dx) > 10 || Math.abs(dy) > 10){
       g.moved = true;
     }
@@ -9471,7 +9477,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v60';
+  window.__PL_VER = 'v61';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -9506,6 +9512,56 @@ if ('serviceWorker' in navigator) {
   }, true);
   b.addEventListener('click', function(){
     if (window.__plOpen) window.__plOpen();
+  });
+})();
+</script>
+
+<script>
+/* 底部工具条「投屏」：
+   支持 Remote Playback（Chrome / Edge / 安卓 Chrome）时直接弹设备选择；
+   iOS Safari 没有这个能力，给出系统「屏幕镜像」的操作指引。
+   两种情况都不会影响网格 / 主次 / 列表三种播放。 */
+(function(){
+  var b = document.getElementById('bCast');
+  if (!b) return;
+  b.addEventListener('pointerdown', function(){
+    b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
+    clearTimeout(b.__t); b.__t = setTimeout(function(){ b.classList.remove('tap'); }, 480);
+  }, true);
+
+  function activeVideo(){
+    var l = document.getElementById('plLayer');
+    if (l && l.classList.contains('show')) return document.getElementById('plVideo');
+    var vs = [].slice.call(document.querySelectorAll('video')).filter(function(v){
+      return (v.currentSrc || v.src) ? true : false;
+    });
+    for (var i = 0; i < vs.length; i++){
+      if (!vs[i].paused && vs[i].currentTime > 0) return vs[i];
+    }
+    return vs[0] || null;
+  }
+  function tip(){
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);' +
+      'transform:translateX(-50%);max-width:86%;background:#000000e6;color:#f2f2f4;' +
+      'font:500 12.5px/1.75 -apple-system,sans-serif;padding:12px 16px;border-radius:12px;' +
+      'z-index:20000;text-align:center;box-shadow:0 8px 26px #0008';
+    d.innerHTML = '这台设备上网页无法直接发起投屏<br>请用「控制中心 → 屏幕镜像」投到电视 / 投影';
+    document.body.appendChild(d);
+    setTimeout(function(){ d.style.transition = 'opacity .3s'; d.style.opacity = '0'; }, 2600);
+    setTimeout(function(){ try { d.remove(); } catch (e) {} }, 3100);
+  }
+  b.addEventListener('click', function(){
+    var v = null;
+    try { v = activeVideo(); } catch (e) {}
+    try {
+      if (v && v.remote && typeof v.remote.prompt === 'function'){
+        var p = v.remote.prompt();
+        if (p && p.catch) p.catch(function(){ tip(); });
+        return;
+      }
+    } catch (e) {}
+    tip();
   });
 })();
 </script>
