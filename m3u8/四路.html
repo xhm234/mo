@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 15:26 切后台开关';
+const APP_BUILD = '2026-12-13 19:26 释放音频';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3092,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v65 切后台开关';
+      t.textContent = '344553 + v66 释放音频';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4459,12 +4459,18 @@ function bgStopOn(){ try { return localStorage.getItem('bgStop.v1') === '1'; } c
 document.addEventListener('visibilitychange', function(){
   if (document.visibilityState === 'hidden'){
     vlg('切后台 hidden');
+    /* 切出去一律先放手：把所有画面停掉，再把那条独立声轨整条卸下来。
+       声轨是页面里唯一 muted=false 的媒体元素，它握着 iOS 的音频会话不放，
+       别的 App 一播视频就会被系统提示"有其它软件使用音频，自动暂停播放"。
+       这里只是先松手，回来要不要接着播由下面的开关决定。 */
+    try { (state.slots || []).forEach(function(s){ if (s.media){ try { s.media.pause(); } catch (e) {} } }); } catch (e) {}
+    try { var __pv = document.getElementById('plVideo'); if (__pv && !__pv.paused) __pv.pause(); } catch (e) {}
+    try { voiceKill('切后台'); } catch (e) {}
     if (bgStopOn()){
-      /* 系统本来就会暂停，这里再明确停一次并掐掉声轨，后台不留任何解码 */
-      try { (state.slots || []).forEach(function(s){ if (s.media){ try { s.media.pause(); } catch (e) {} } }); } catch (e) {}
-      try { voiceKill('切后台'); } catch (e) {}
       window.__bgStopped = true;
-      vlg('切后台 已主动暂停');
+      vlg('切后台 已主动暂停（回来手动播）');
+    } else {
+      vlg('切后台 已暂停并释放音频（回来自动续）');
     }
     return;
   }
@@ -8567,7 +8573,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v65 切后台开关</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v66 释放音频</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8581,7 +8587,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v65 切后台开关';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v66 释放音频';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8922,7 +8928,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v65：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v66：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9590,7 +9596,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v65';
+  window.__PL_VER = 'v66';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
