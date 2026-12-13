@@ -1206,7 +1206,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 14:42 工具条自定义';
+const APP_BUILD = '2026-12-13 15:12 后台恢复';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3086,7 +3086,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v63 工具条自定义';
+      t.textContent = '344553 + v64 后台恢复';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4391,20 +4391,74 @@ document.addEventListener('pointerdown', () => {
   }
 }, true);
 
-/* 从后台切回来：iOS 会把所有 video 挂起，这里统一拉起来一次。
-   以前是靠 1.5 秒巡检慢慢救，切回来第一眼常常是"几路不动" */
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  if (state.userPaused || inMmMode()) return;
-  if (document.querySelector('.slot.fs')) return;
-  (state.slots || []).forEach(s => {
-    if (!s.media || s._thr) return;
-    if (s.media.paused) {
-      const p = s.media.play();
-      if (p && p.catch) p.catch(() => {});
+/* 从后台切回来：iOS 会把所有 video 挂起，而且后台待久了会连解码器和缓冲一起收走，
+   这时候只 play() 是叫不醒的（readyState 已经回 0，play() 会一直转圈）。
+   所以分两种恢复：
+     · 热恢复 —— 还有缓冲，直接 play 就行；
+     · 冷恢复 —— 解码器被收走了，重新 load 建解码器，再回到原来看到的位置。
+   连查三次（立即 / 1.2 秒 / 3 秒），因为系统有时是延迟才把媒体控制权还回来。 */
+function reviveOne(s, tag){
+  var m = s && s.media;
+  if (!m || s._thr) return false;
+  var src = m.currentSrc || m.src || '';
+  if (!src) return false;
+  var dead = (m.readyState === 0) || !!m.error;
+  var idx = (state.slots || []).indexOf(s) + 1;
+  if (dead){
+    var t = m.currentTime || 0;
+    try {
+      if (m._hls && m._hls.startLoad){ try { m._hls.startLoad(); } catch (e) {} }
+      else { m.load(); }
+      var back = function(){
+        try {
+          if (t > 0.2 && isFinite(m.duration) && t < m.duration - 0.3) m.currentTime = t;
+        } catch (e) {}
+        var p = m.play(); if (p && p.catch) p.catch(function(){});
+      };
+      m.addEventListener('loadedmetadata', back, { once: true });
+      setTimeout(function(){ try { if (m.readyState >= 1) back(); } catch (e) {} }, 1800);
+      vlg('冷恢复 L' + idx + ' 回 ' + t.toFixed(1) + 's（' + tag + '）');
+      return true;
+    } catch (e) { return false; }
+  }
+  if (m.paused){
+    var p2 = m.play(); if (p2 && p2.catch) p2.catch(function(){});
+    vlg('热恢复 L' + idx + '（' + tag + '）');
+    return true;
+  }
+  return false;
+}
+function reviveAll(tag){
+  if (state.userPaused || inMmMode()) return 0;
+  if (document.querySelector('.slot.fs')) return 0;
+  var live = 0, need = 0;
+  (state.slots || []).forEach(function(s){ if (s.media && !s._thr){ live++; if (reviveOne(s, tag)) need++; } });
+  /* 声音通道一起重建：视频拉起来了、声轨还挂在暂停上，就是"有画面没声" */
+  try {
+    if (state.voiceMode && !state.globalMuted && state.soloSlot && state.soloSlot.media){
+      var cur = (vxLive >= 0 && VX[vxLive]) ? VX[vxLive] : null;
+      if (!cur || cur.readyState === 0 || cur.paused){
+        voiceKill('回前台');
+        voicePlay(state.soloSlot, false);
+      }
     }
-  });
-  vlg('回到前台 恢复播放 视口 ' + innerWidth + 'x' + innerHeight + ' 屏 ' + screen.width + 'x' + screen.height);
+  } catch (e) {}
+  vlg('回到前台 ' + tag + ' 活路 ' + live + ' 需恢复 ' + need + ' 视口 ' + innerWidth + 'x' + innerHeight);
+  return need;
+}
+window.__reviveOne = reviveOne;
+window.__reviveAll = reviveAll;
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState !== 'visible') return;
+  reviveAll('立即');
+  setTimeout(function(){ reviveAll('1.2s'); }, 1200);
+  setTimeout(function(){ reviveAll('3s'); }, 3000);
+});
+/* 被 bfcache 整个存起来再放回来时不一定发 visibilitychange */
+window.addEventListener('pageshow', function(e){
+  if (!e.persisted) return;
+  reviveAll('bfcache');
+  setTimeout(function(){ reviveAll('bfcache 1.2s'); }, 1200);
 });
 
 $('#bPause').onclick = () => {
@@ -8489,7 +8543,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v63 工具条自定义</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v64 后台恢复</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8503,7 +8557,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v63 工具条自定义';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v64 后台恢复';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8844,7 +8898,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v63：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v64：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9512,7 +9566,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v63';
+  window.__PL_VER = 'v64';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
