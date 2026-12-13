@@ -1200,7 +1200,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 06:40 列表修正';
+const APP_BUILD = '2026-12-13 07:35 抽屉修复';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3080,7 +3080,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v55 列表修正';
+      t.textContent = '344553 + v56 抽屉修复';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8451,7 +8451,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v55 列表修正</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v56 抽屉修复</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8465,7 +8465,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v55 列表修正';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v56 抽屉修复';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8806,12 +8806,12 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v55：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v56：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #plLayer.show{display:block}
-#plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 #plDim{position:absolute;z-index:0;inset:0;background:#000;opacity:0;pointer-events:none}
 #plTop{position:absolute;z-index:3;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
   padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 14px;
@@ -8819,7 +8819,7 @@ if ('serviceWorker' in navigator) {
 #plTop .t{flex:1;min-width:0;color:#f4f4f6;font:600 13px/1.35 -apple-system,sans-serif;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 4px #000}
 #plTop button,#plDH button{border:0;border-radius:8px;background:#ffffff1f;color:#f0f0f2;
-  font:600 12px/1 -apple-system,sans-serif;padding:8px 12px;backdrop-filter:blur(6px)}
+  font:600 12px/1 -apple-system,sans-serif;padding:8px 11px;backdrop-filter:blur(6px);flex:0 0 auto}
 #plTop button:active,#plDH button.on{background:#b06bff;color:#fff}
 #plDH button:active{transform:scale(.94);background:#ffffff3a}
 #plCenter{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -8901,7 +8901,7 @@ if ('serviceWorker' in navigator) {
       <span class="t2" id="plDTitle">列表 · 0 条</span>
       <button id="plLoop">循环</button>
       <button id="plDClose">收起</button>
-      <button id="plDExit">✕</button>
+      <button id="plDExit">退出</button>
     </div>
     <div id="plDL"><div id="plDrop"></div></div>
     <div id="plDF"><button id="plDAdd">添加视频（可多选）</button></div>
@@ -8939,7 +8939,7 @@ if ('serviceWorker' in navigator) {
   var looping = true;
   var open = false;
   var drawerOpen = false;
-  var idleTimer = 0, hudTimer = 0, drawerTimer = 0;
+  var idleTimer = 0, hudTimer = 0, drawerTimer = 0, drawerWatch = 0, drawerAct = 0;
   var dimLevel = 0;
   var dragging = false;
   /* iOS 上 media.volume 只读、赋值被忽略；先测一次，避免手势假生效 */
@@ -8989,12 +8989,15 @@ if ('serviceWorker' in navigator) {
     layer.classList.add('idle');
   }
   function armDrawer(){
-    clearTimeout(drawerTimer);
-    drawerTimer = setTimeout(function(){
-      if (dragging) { armDrawer(); return; }
-      if (drawerOpen) closeDrawer(true);
-    }, 3000);
+    drawerAct = Date.now();
+    if (drawerWatch) return;
+    drawerWatch = setInterval(function(){
+      if (!drawerOpen){ clearInterval(drawerWatch); drawerWatch = 0; return; }
+      if (dragging){ drawerAct = Date.now(); return; }
+      if (Date.now() - drawerAct > 3000) closeDrawer(true);
+    }, 400);
   }
+  function touchDrawer(){ drawerAct = Date.now(); }
   /* 任何控件点击都重新计时（含抽屉里的按钮） */
   layer.addEventListener('click', function(){ if (open) showCtrl(); }, false);
 
@@ -9129,17 +9132,17 @@ if ('serviceWorker' in navigator) {
     showCtrl();
     armDrawer();
   }
-  function closeDrawer(silent){
-    if (!drawerOpen) return;
+  function closeDrawer(){
     drawerOpen = false;
-    clearTimeout(drawerTimer);
     layer.classList.remove('drawer');
+    clearInterval(drawerWatch); drawerWatch = 0;
     showCtrl();
   }
-  /* 抽屉里任何操作都重新计 3 秒 */
-  document.getElementById('plDrawer').addEventListener('pointerdown', function(){
-    if (drawerOpen) armDrawer();
-  }, true);
+  /* 抽屉里任何动作（按下/移动/滚动/点击）都把回收时间推到 3 秒后 */
+  ['pointerdown','pointermove','click','touchstart','wheel'].forEach(function(t){
+    document.getElementById('plDrawer').addEventListener(t, touchDrawer, { capture: true, passive: true });
+  });
+  document.getElementById('plDrawer').addEventListener('scroll', touchDrawer, true);
 
   /* ---------- 手势 ---------- */
   var g = { x0: 0, y0: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false };
@@ -9244,8 +9247,6 @@ if ('serviceWorker' in navigator) {
   btnPlay.addEventListener('click', togglePlay);
   document.getElementById('plPrevC').addEventListener('click', function(){ playAt(cur - 1); });
   document.getElementById('plNextC').addEventListener('click', function(){ playAt(cur + 1); });
-  document.getElementById('plDClose').addEventListener('click', function(){ closeDrawer(); });
-  document.getElementById('plDExit').addEventListener('click', function(){ close(); });
   document.getElementById('plScrim').addEventListener('click', function(){ closeDrawer(); });
   document.getElementById('plDAdd').addEventListener('click', pick);
   btnLoop.addEventListener('click', function(){
@@ -9254,6 +9255,20 @@ if ('serviceWorker' in navigator) {
     btnLoop.textContent = looping ? '循环' : '不循环';
     showCtrl();
   });
+  /* 抽屉内所有按钮走事件委托：收起 / 退出 / 添加，触屏与鼠标都能命中 */
+  (function(){
+    var dr = document.getElementById('plDrawer');
+    function hit(e){
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('#plDClose')) { e.preventDefault(); e.stopPropagation(); closeDrawer(); return true; }
+      if (t.closest('#plDExit'))  { e.preventDefault(); e.stopPropagation(); close(); return true; }
+      if (t.closest('#plDAdd'))   { e.preventDefault(); pick(); return true; }
+      return false;
+    }
+    dr.addEventListener('click', hit, true);
+    dr.addEventListener('touchend', hit, true);
+  })();
   /* 长按「＋添加」= 贴链接（网络播放） */
   (function(){
     var tid = 0, btn = document.getElementById('plDAdd');
@@ -9380,6 +9395,8 @@ if ('serviceWorker' in navigator) {
     layer.classList.remove('drawer');
     drawerOpen = false;
     clearTimeout(idleTimer);
+    clearInterval(drawerWatch); drawerWatch = 0;
+    drawerOpen = false;
     try { video.pause(); } catch (e) {}
     resumeOthers();
   }
