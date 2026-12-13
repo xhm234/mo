@@ -1200,7 +1200,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 09:40 抽屉直切';
+const APP_BUILD = '2026-12-13 10:40 切歌手势';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3080,7 +3080,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v58 抽屉直切';
+      t.textContent = '344553 + v59 切歌手势';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8451,7 +8451,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v58 抽屉直切</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v59 切歌手势</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8465,7 +8465,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v58 抽屉直切';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v59 切歌手势';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8806,7 +8806,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v58：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v59：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -8870,6 +8870,12 @@ if ('serviceWorker' in navigator) {
 .pl-none{color:#555;text-align:center;padding:30px 6px;font:500 12px/1.8 -apple-system,sans-serif}
 #plDrop{position:absolute;left:10px;right:10px;height:2px;border-radius:2px;background:#c9a6ff;
   box-shadow:0 0 8px #b06bff;display:none;pointer-events:none;z-index:6}
+#plDimInd,#plVolInd{position:absolute;top:30%;height:40%;width:6px;border-radius:4px;
+  background:#ffffff2b;display:none;z-index:4;overflow:hidden;box-shadow:0 0 8px #0006}
+#plDimInd{left:16px}
+#plVolInd{right:16px}
+#plDimInd i,#plVolInd i{position:absolute;left:0;right:0;bottom:0;height:0;background:#eaeaec;border-radius:4px}
+#plDimInd.on,#plVolInd.on{display:block}
 #plHud{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);background:#000000b8;
   color:#fff;font:600 13px/1 -apple-system,sans-serif;padding:10px 16px;border-radius:10px;
   opacity:0;transition:opacity .18s;pointer-events:none;white-space:nowrap}
@@ -8907,6 +8913,8 @@ if ('serviceWorker' in navigator) {
     <div id="plDL"><div id="plDrop"></div></div>
     <div id="plDF"><button id="plDAdd" onclick="window.__plAddTap&&window.__plAddTap()">添加视频（可多选）</button></div>
   </div>
+  <div id="plDimInd"><i></i></div>
+  <div id="plVolInd"><i></i></div>
   <div id="plHud"></div>
 </div>
 
@@ -9175,32 +9183,45 @@ if ('serviceWorker' in navigator) {
     e.preventDefault(); e.stopPropagation(); close();
   }, true);
 
-  /* ---------- 手势 ---------- */
-  var g = { x0: 0, y0: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false };
+  /* ---------- 手势 ----------
+     垂直：左半屏上下 = 画面亮度，右半屏上下 = 音量（带竖向指示条）
+     水平：左划 = 下一条，右划 = 上一条；从右边缘起手左划才是拉出列表 */
+  var g = { x0: 0, y0: 0, dx: 0, dy: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false, edge: false };
+  var volSim = 1;
+  function showBar(kind, ratio){
+    var el = document.getElementById(kind === 'vol' ? 'plVolInd' : 'plDimInd');
+    if (!el) return;
+    el.classList.add('on');
+    el.querySelector('i').style.height = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + '%';
+    clearTimeout(el.__t);
+    el.__t = setTimeout(function(){ el.classList.remove('on'); }, 1200);
+  }
+
   layer.addEventListener('pointerdown', function(e){
     if (e.target.closest('button') || e.target.closest('#plSeek') ||
         e.target.closest('#plBottom') || e.target.closest('#plTop')) { g.active = false; return; }
-    g.active = true; g.moved = false; g.mode = '';
-    g.x0 = e.clientX; g.y0 = e.clientY;
-    g.vol0 = video.volume; g.dim0 = dimLevel;
     if (e.target.closest('#plDrawer')){
       if (e.target.closest('.pl-item')) { g.active = false; return; }
-      g.mode = 'dclose';
+      g.active = true; g.moved = false; g.mode = 'dclose';
+      g.x0 = e.clientX; g.y0 = e.clientY; g.dx = 0;
       return;
     }
-    if (e.clientX > window.innerWidth * 0.7) g.mode = 'drawer';
+    g.active = true; g.moved = false; g.mode = ''; g.dx = 0; g.dy = 0;
+    g.x0 = e.clientX; g.y0 = e.clientY;
+    g.vol0 = volOK ? video.volume : volSim;
+    g.dim0 = dimLevel;
+    g.edge = e.clientX > window.innerWidth * 0.78;
   }, true);
 
   layer.addEventListener('pointermove', function(e){
     if (!g.active) return;
     var dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    g.dx = dx; g.dy = dy;
     if (!g.mode && (Math.abs(dx) > 14 || Math.abs(dy) > 14)){
-      if (Math.abs(dy) > Math.abs(dx) + 4){
-        g.mode = (g.x0 < window.innerWidth / 2) ? 'dim' : 'vol';
-      } else if (dx < 0) {
-        g.mode = 'swipeopen';
+      if (Math.abs(dx) > Math.abs(dy) * 1.15){
+        g.mode = g.edge ? 'drawer' : 'swipe';
       } else {
-        g.mode = 'none';
+        g.mode = (g.x0 < window.innerWidth / 2) ? 'dim' : 'vol';
       }
     }
     if (g.mode === 'dclose'){
@@ -9209,21 +9230,27 @@ if ('serviceWorker' in navigator) {
     }
     if (g.mode === 'drawer'){
       if (dx < -34){ g.mode = 'done'; openDrawer(); }
-    } else if (g.mode === 'swipeopen'){
-      if (dx < -40){ g.mode = 'done'; openDrawer(); }
-    } else if (g.mode === 'dim'){
+      return;
+    }
+    if (g.mode === 'swipe'){ g.moved = true; return; }
+    if (g.mode === 'dim'){
       g.moved = true;
       var d = Math.max(0, Math.min(0.82, g.dim0 - dy / (window.innerHeight * 0.9)));
       dimLevel = d;
       dimEl.style.opacity = d.toFixed(3);
+      showBar('dim', 1 - d / 0.82);
       hudShow('画面亮度 ' + Math.round((1 - d / 0.82) * 100) + '%');
     } else if (g.mode === 'vol'){
       g.moved = true;
-      if (!volOK) { hudShow('音量请用机身侧键'); return; }
       var v = Math.max(0, Math.min(1, g.vol0 - dy / (window.innerHeight * 0.9)));
-      try { video.volume = v; } catch (er) {}
-      if (v > 0) video.muted = false;
-      hudShow('音量 ' + Math.round(v * 100) + '%');
+      volSim = v;
+      if (volOK){
+        try { video.volume = v; } catch (er) {}
+        if (v > 0) video.muted = false;
+      }
+      showBar('vol', v);
+      hudShow(volOK ? ('音量 ' + Math.round(v * 100) + '%')
+                    : ('音量 ' + Math.round(v * 100) + '% · 需用机身侧键'));
     } else if (Math.abs(dx) > 10 || Math.abs(dy) > 10){
       g.moved = true;
     }
@@ -9235,6 +9262,11 @@ if ('serviceWorker' in navigator) {
     if (!g.moved && !g.mode){
       showCtrl();
       if (drawerOpen) resetDrawerTimer();
+    }
+    if (g.mode === 'swipe' && Math.abs(g.dx) > 60){
+      if (!queue.length){ hudShow('列表是空的'); }
+      else if (g.dx < 0){ playAt(cur + 1); hudShow('下一条'); }
+      else { playAt(cur - 1); hudShow('上一条'); }
     }
     g.mode = '';
   }, true);
@@ -9437,7 +9469,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v58';
+  window.__PL_VER = 'v59';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
