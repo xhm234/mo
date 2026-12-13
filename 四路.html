@@ -182,7 +182,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar{
   position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:75;
   display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--panel);border-radius:999px;
-  width:max-content;max-width:366px;
+  width:max-content;max-width:272px;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   touch-action:pan-x pan-y;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .3s;
 }
@@ -691,6 +691,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   </button>
   <button class="icon-btn" id="bBlur" title="背景模糊">
     <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 0 1 0 15.6V4.2z" opacity=".95"/><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>
+  </button>
+  <button class="icon-btn" id="bCustom" title="自定义工具条">
+    <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
   </button>
 </div>
 
@@ -1203,7 +1206,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 14:16 声音防抖';
+const APP_BUILD = '2026-12-13 14:42 工具条自定义';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3083,7 +3086,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v62 声音防抖';
+      t.textContent = '344553 + v63 工具条自定义';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8486,7 +8489,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v62 声音防抖</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v63 工具条自定义</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8500,7 +8503,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v62 声音防抖';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v63 工具条自定义';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8841,7 +8844,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v62：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v63：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9509,7 +9512,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v62';
+  window.__PL_VER = 'v63';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -9595,6 +9598,202 @@ if ('serviceWorker' in navigator) {
     } catch (e) {}
     tip();
   });
+})();
+</script>
+
+<style>
+/* ===== 工具条自定义 v63 ===== */
+#bCustom{color:#c9a6ff}
+#bCustom:active{transform:scale(.82)}
+#tbMask{position:fixed;inset:0;z-index:30000;background:rgba(5,4,8,.92);display:none}
+#tbMask.show{display:block}
+#tbSheet{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#131217;
+  padding:calc(env(safe-area-inset-top,0px) + 18px) 16px calc(env(safe-area-inset-bottom,0px) + 40px)}
+.tb-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.tb-head h2{font-size:16px;font-weight:600;color:#f2f1f5;margin:0}
+.tb-head button{border:none;background:rgba(255,255,255,.09);color:#f2f1f5;font-size:13px;padding:8px 15px;border-radius:999px}
+.tb-head button:active{background:rgba(255,255,255,.2)}
+.tb-tip{font-size:12px;color:#87828f;margin:4px 0 2px}
+.tb-sec{font-size:12.5px;color:#a9a4b5;margin:20px 0 10px;display:flex;justify-content:space-between;align-items:center}
+.tb-sec b{color:#6f6a7b;font-weight:500;font-size:12px}
+.tb-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tb-item{position:relative;border:1px solid rgba(255,255,255,.13);border-radius:13px;background:rgba(255,255,255,.035);
+  padding:16px 4px 11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:80px;
+  touch-action:none;transition:transform .12s,background .12s,border-color .12s}
+.tb-item:active{background:rgba(255,255,255,.1)}
+.tb-item svg{width:23px;height:23px;fill:#e9e7ef;pointer-events:none}
+.tb-item .nm{font-size:11.5px;color:#d5d2dd;pointer-events:none;white-space:nowrap}
+.tb-item .x{display:none;position:absolute;left:-6px;top:-6px;width:20px;height:20px;border-radius:6px;
+  background:#f7c948;color:#141318;font:700 15px/20px -apple-system,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.tb-item.on .x{display:block}
+.tb-item.dragging{opacity:.55;border-color:#c9a6ff;transform:scale(.96)}
+</style>
+<div id="tbMask">
+  <div id="tbSheet">
+    <div class="tb-head">
+      <button id="tbReset">恢复默认</button>
+      <h2>工具条按钮</h2>
+      <button id="tbDone">完成</button>
+    </div>
+    <div class="tb-tip">点按即可添加或移除，按住拖动可调整顺序</div>
+    <div class="tb-sec">显示在工具条上<b id="tbCount"></b></div>
+    <div class="tb-grid" id="tbOn"></div>
+    <div class="tb-sec">点按添加</div>
+    <div class="tb-grid" id="tbOff"></div>
+  </div>
+</div>
+
+<script>
+/* 工具条自定义：默认 13 个按钮（条宽只露 5 个，其余横滑），可增删排序，上限 15 */
+(function(){
+  var bar = document.getElementById('bottomBar');
+  if (!bar) return;
+  var META = {
+    bPlay:'播放', bPause:'暂停', bMute:'静音', bAdd:'添加', bMode:'主次', bList:'列表',
+    bCast:'投屏', bLayout:'布局', bFull:'全屏', bClose:'删除', bSave:'保存', bClear:'清空',
+    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊'
+  };
+  var ALL = Object.keys(META);
+  var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bFull','bClose','bSave','bClear','bSeg','bConfig'];
+  var LIMIT = 15, KEY = 'tbOrder.v2';
+  var order = load();
+
+  function load(){
+    try {
+      var a = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (Array.isArray(a)){
+        a = a.filter(function(x){ return ALL.indexOf(x) >= 0; });
+        if (a.length) return a;
+      }
+    } catch (e) {}
+    return DEFAULT.slice();
+  }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(order)); } catch (e) {} }
+
+  function apply(){
+    var c = document.getElementById('bCustom');
+    order.forEach(function(id){
+      var b = document.getElementById(id);
+      if (b && c && b.parentNode === bar) bar.insertBefore(b, c);
+    });
+    ALL.forEach(function(id){
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.style.display = (order.indexOf(id) >= 0) ? '' : 'none';
+    });
+  }
+
+  var onEl = document.getElementById('tbOn');
+  var offEl = document.getElementById('tbOff');
+  var cntEl = document.getElementById('tbCount');
+  var mask = document.getElementById('tbMask');
+
+  function item(id, on){
+    var src = document.getElementById(id);
+    var wrap = document.createElement('div');
+    wrap.className = 'tb-item' + (on ? ' on' : '');
+    wrap.setAttribute('data-id', id);
+    var x = document.createElement('span'); x.className = 'x'; x.textContent = '−'; wrap.appendChild(x);
+    var svg = src && src.querySelector('svg');
+    if (svg) wrap.appendChild(svg.cloneNode(true));
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = META[id] || id;
+    wrap.appendChild(nm);
+    return wrap;
+  }
+  function render(){
+    onEl.innerHTML = ''; offEl.innerHTML = '';
+    order.forEach(function(id){ onEl.appendChild(item(id, true)); });
+    ALL.forEach(function(id){ if (order.indexOf(id) < 0) offEl.appendChild(item(id, false)); });
+    if (cntEl) cntEl.textContent = order.length + ' / ' + LIMIT;
+  }
+
+  function add(id){
+    if (order.indexOf(id) >= 0) return;
+    if (order.length >= LIMIT){ try { toast('最多 ' + LIMIT + ' 个按钮'); } catch (e) {} return; }
+    order.push(id); apply(); render(); save();
+  }
+  function remove(id){
+    var i = order.indexOf(id);
+    if (i < 0) return;
+    order.splice(i, 1); apply(); render(); save();
+  }
+
+  /* 点按添加 / 点黄减号移除；按住 280ms 进入拖动排序 */
+  var dragId = null, dragEl = null, holdT = 0, downId = null, downOn = false, moved = false;
+  function down(e){
+    var it = e.target.closest ? e.target.closest('.tb-item') : null;
+    if (!it) return;
+    downId = it.getAttribute('data-id');
+    downOn = it.classList.contains('on');
+    moved = false;
+    clearTimeout(holdT);
+    if (downOn){
+      holdT = setTimeout(function(){
+        dragId = downId; dragEl = it; it.classList.add('dragging');
+      }, 280);
+    }
+  }
+  function move(e){
+    if (!dragId || !dragEl){ moved = true; return; }
+    if (e.cancelable) e.preventDefault();
+    var el = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    var t = el && el.closest ? el.closest('.tb-item') : null;
+    if (!t || t === dragEl || !t.classList.contains('on')) return;
+    var r = t.getBoundingClientRect();
+    var after = e.clientX > r.left + r.width / 2;
+    onEl.insertBefore(dragEl, after ? t.nextSibling : t);
+  }
+  function up(e){
+    clearTimeout(holdT);
+    if (dragId && dragEl){
+      var ids = [];
+      Array.prototype.forEach.call(onEl.children, function(ch){ ids.push(ch.getAttribute('data-id')); });
+      var rest = order.filter(function(x){ return ids.indexOf(x) < 0; });
+      order = ids.concat(rest);
+      dragEl.classList.remove('dragging');
+      dragId = null; dragEl = null;
+      apply(); save(); render();
+      return;
+    }
+    if (!downId || moved){ downId = null; return; }
+    if (downOn){
+      if (e.target && e.target.classList && e.target.classList.contains('x')) remove(downId);
+    } else {
+      add(downId);
+    }
+    downId = null;
+  }
+  function cancel(){
+    clearTimeout(holdT);
+    if (dragEl) dragEl.classList.remove('dragging');
+    dragId = null; dragEl = null; downId = null;
+  }
+
+  var sheet = document.getElementById('tbSheet');
+  if (sheet){
+    sheet.addEventListener('pointerdown', down);
+    sheet.addEventListener('pointermove', move, { passive: false });
+    sheet.addEventListener('pointerup', up);
+    sheet.addEventListener('pointercancel', cancel);
+  }
+
+  function open(){ render(); if (mask) mask.classList.add('show'); }
+  function close(){ if (mask) mask.classList.remove('show'); }
+
+  var bc = document.getElementById('bCustom');
+  if (bc) bc.addEventListener('click', function(){
+    if (mask && mask.classList.contains('show')) close(); else open();
+  });
+  var bd = document.getElementById('tbDone'); if (bd) bd.addEventListener('click', close);
+  var br = document.getElementById('tbReset');
+  if (br) br.addEventListener('click', function(){
+    order = DEFAULT.slice(); apply(); render(); save();
+  });
+  if (mask) mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
+
+  apply();
+  window.__tbApi = { order: function(){ return order.slice(); }, add: add, remove: remove,
+                     open: open, close: close, reset: function(){ order = DEFAULT.slice(); apply(); render(); save(); } };
 })();
 </script>
 </body>
