@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 19:26 释放音频';
+const APP_BUILD = '2026-12-13 19:40 后台静默';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3092,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v66 释放音频';
+      t.textContent = '344553 + v67 后台静默';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4100,6 +4100,8 @@ var vxWantIdx = -1;
 /* voice 巡检：全屏/全局静音/用户暂停时收声，回到网格自己恢复；
    被系统暂停（极少见）就拉起来 */
 setInterval(function(){
+  /* 后台一律不管：切出去时已经主动把声轨卸了，别再自己装回来 */
+  if (document.hidden) return;
   /* 一路画面都没有了（全部删光）→ 声音必须跟着停，否则会剩一条音轨空响 */
   if (!(state.slots || []).some(function(x){ return x && x.media; })){ voiceKill('没有画面了'); return; }
   if (!VX.length || vxLive < 0) return;
@@ -4213,6 +4215,7 @@ function gridNext(from) {
    所以不能等它播完，剩 0.15 秒就切走。切走以后它自己回到开头继续静音循环 */
 let _gStuckAt = 0, _gStuckT = -1;
 setInterval(() => {
+  if (document.hidden) return;
   if (document.querySelector('.slot.fs')) return;   /* 全屏由 _fsStep 自己管 */
   if (state.globalMuted || state.userPaused) return;
   if (state.autoRotate === false) { _gStuckAt = 0; return; }   /* 手动锁定：不交棒，让它自己循环 */
@@ -4236,6 +4239,7 @@ setInterval(() => {
 
 /* 兜底巡检：个别浏览器漏发 ended 时，出声那一路停在结尾超过 1.6 秒也照样交棒 */
 setInterval(() => {
+  if (document.hidden) return;
   if (state.globalMuted) return;
   if (document.querySelector('.slot.fs')) return;
   const s = state.soloSlot;
@@ -4268,6 +4272,9 @@ $('#bPlay').onclick = async () => {
 const _tw = new WeakMap();
 setInterval(() => {
   if (state.userPaused) return;
+  /* 切到后台就别再拉了：系统刚把画面停掉，1 秒后又被这里拉起来，
+     后台白白解码耗电，而且 iOS 会反复"拉起来—按下去"地折腾 */
+  if (document.hidden) return;
   const now = (window.performance && performance.now) ? performance.now() : Date.now();
   (state.slots || []).forEach(s => {
     if (!s.media || s.isMmSlot) return;
@@ -8573,7 +8580,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v66 释放音频</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v67 后台静默</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8587,7 +8594,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v66 释放音频';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v67 后台静默';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8928,7 +8935,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v66：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v67：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9596,7 +9603,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v66';
+  window.__PL_VER = 'v67';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
