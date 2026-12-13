@@ -1203,7 +1203,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 13:42 倍速投屏';
+const APP_BUILD = '2026-12-13 14:16 声音防抖';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3083,7 +3083,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v61 倍速投屏';
+      t.textContent = '344553 + v62 声音防抖';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4021,7 +4021,12 @@ function voicePlay(slot, fromZero){
   if (inMmMode()) { vlg('VOICE 跳过（主次模式自己出声）'); return; }
   if (state.globalMuted) { vlg('VOICE 跳过（全局静音）'); return; }
   var url = vxUrlOf(slot);
-  if (!url) { vlg('VOICE 跳过（这一路还没源）'); return; }
+  if (!url) {
+    /* 白框落在还没有源的格子（空框 / 还在加载）：声音不能继续挂在上一路，
+       先按住，等这一路有源了巡检会自己接上 */
+    if (vxLive >= 0 && VX[vxLive] && !VX[vxLive].paused){ try { VX[vxLive].pause(); } catch (e) {} }
+    vlg('VOICE 停（这一路还没源）'); return;
+  }
   if (!VX.length){ VX = [mkVoiceEl(), mkVoiceEl()]; vxLive = -1; }
   var target = fromZero ? 0 : (slot.media.currentTime || 0);
 
@@ -4102,6 +4107,12 @@ setInterval(function(){
   }
   /* 跟"白框那一路"对齐。只有源不对时才换通道；源对就只拉时间，绝不反复装源。 */
   var s = state.soloSlot;
+  /* 选中落在空框（还没加载 / 已删）身上：这一格本来就该没声音，
+     不能让上一路的声音继续响，安静等它加载好 */
+  if (s && (!s.media || !vxUrlOf(s))){
+    if (cur && !cur.paused){ try { cur.pause(); } catch (e) {} }
+    return;
+  }
   if (s && s.media){
     var wantUrl = vxUrlOf(s);
     if (!wantUrl) return;
@@ -4111,13 +4122,34 @@ setInterval(function(){
     }
     var mt = s.media.currentTime || 0;
     var gap = (cur.currentTime || 0) - mt;
-    if (Math.abs(gap) > 0.35 && !cur._seeking){
-      try { cur.currentTime = mt; } catch (e) {}
+    /* 以前这里超过 0.35 秒就拉一次时间，700ms 一巡检 → 网络流两路独立解码本来就差个零点几秒，
+       于是一直 seek、一直重缓冲，听起来就是"声音一顿一顿"。
+       现在：只有差得明显（0.9 秒）才纠，而且 3.5 秒内最多纠一次；画面自己还在缓冲时不动它。 */
+    var nowS = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (Math.abs(gap) > 0.9 && !cur._seeking && !s.media.paused && (s.media.readyState || 0) >= 2){
+      if (!cur._seekAt || nowS - cur._seekAt > 3500){
+        cur._seekAt = nowS;
+        try { cur.currentTime = mt; } catch (e) {}
+      }
     }
   }
   if (cur.paused){
     var p = cur.play();
     if (p && p.catch) p.catch(() => {});
+  } else if (s && s.media){
+    /* 网络重缓冲时声轨会卡住不动，而画面已经接着走了 → 声音就断续。
+       连续 3 秒没前进、画面却在走，就对齐到画面位置重起一次 */
+    var nowV = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    var ctt = cur.currentTime || 0;
+    if (cur._sT === undefined || Math.abs(ctt - cur._sT) > 0.04){
+      cur._sT = ctt; cur._sStamp = nowV;
+    } else if (nowV - (cur._sStamp || 0) > 3000 && !s.media.paused){
+      var mtFix = s.media.currentTime || 0;
+      try { cur.currentTime = mtFix; } catch (e) {}
+      var pFix = cur.play(); if (pFix && pFix.catch) pFix.catch(function(){});
+      cur._sT = mtFix; cur._sStamp = nowV;
+      try { vlg('VOICE 重对齐到 L' + (state.slots.indexOf(s) + 1) + ' t=' + mtFix.toFixed(1)); } catch (e) {}
+    }
   }
 }, 700);
 /* 全屏进出时，把声音还给对应的那一路 */
@@ -8454,7 +8486,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v61 倍速投屏</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v62 声音防抖</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8468,7 +8500,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v61 倍速投屏';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v62 声音防抖';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8809,7 +8841,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v61：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v62：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9477,7 +9509,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v61';
+  window.__PL_VER = 'v62';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
