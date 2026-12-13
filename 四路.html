@@ -813,6 +813,12 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 
     <div class="cfg-tab" id="cfgTabLocal">
       <div class="cfg-group">
+        <div class="cfg-label">播放行为</div>
+        <label class="cfg-check"><input type="checkbox" id="cfgBgStop"> 切到其它应用就暂停，回来点画面再播</label>
+        <div class="cfg-note">不开时：切出去由系统自动暂停，回来接着播。开着时：回来后保持暂停，点一下画面才继续，省电也省解码。</div>
+      </div>
+
+      <div class="cfg-group">
         <div class="cfg-label">导出配置</div>
         <label class="cfg-check"><input type="checkbox" id="cfgExportLinks" checked> 包含视频会话链接</label>
         <label class="cfg-check"><input type="checkbox" id="cfgExportEnc"> AES 加密（需设置密码）</label>
@@ -1206,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 15:12 后台恢复';
+const APP_BUILD = '2026-12-13 15:26 切后台开关';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3086,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v64 后台恢复';
+      t.textContent = '344553 + v65 切后台开关';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4448,8 +4454,26 @@ function reviveAll(tag){
 }
 window.__reviveOne = reviveOne;
 window.__reviveAll = reviveAll;
+/* 切后台开关：默认「回来接着播」；打开后切出去就主动停、回来等你点 */
+function bgStopOn(){ try { return localStorage.getItem('bgStop.v1') === '1'; } catch (e) { return false; } }
 document.addEventListener('visibilitychange', function(){
-  if (document.visibilityState !== 'visible') return;
+  if (document.visibilityState === 'hidden'){
+    vlg('切后台 hidden');
+    if (bgStopOn()){
+      /* 系统本来就会暂停，这里再明确停一次并掐掉声轨，后台不留任何解码 */
+      try { (state.slots || []).forEach(function(s){ if (s.media){ try { s.media.pause(); } catch (e) {} } }); } catch (e) {}
+      try { voiceKill('切后台'); } catch (e) {}
+      window.__bgStopped = true;
+      vlg('切后台 已主动暂停');
+    }
+    return;
+  }
+  if (window.__bgStopped){
+    window.__bgStopped = false;
+    try { toast('已暂停，点画面继续', 1600); } catch (e) {}
+    vlg('回到前台 按设置保持暂停');
+    return;
+  }
   reviveAll('立即');
   setTimeout(function(){ reviveAll('1.2s'); }, 1200);
   setTimeout(function(){ reviveAll('3s'); }, 3000);
@@ -8543,7 +8567,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v64 后台恢复</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v65 切后台开关</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8557,7 +8581,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v64 后台恢复';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v65 切后台开关';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8898,7 +8922,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式 v64：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
+<!-- ===== 播放列表模式 v65：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -9566,7 +9590,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v64';
+  window.__PL_VER = 'v65';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -9846,6 +9870,17 @@ if ('serviceWorker' in navigator) {
   if (mask) mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
 
   apply();
+
+  /* 配置管理 → 播放行为：切后台是否主动停 */
+  (function(){
+    var cb = document.getElementById('cfgBgStop');
+    if (!cb) return;
+    try { cb.checked = (localStorage.getItem('bgStop.v1') === '1'); } catch (e) {}
+    cb.addEventListener('change', function(){
+      try { localStorage.setItem('bgStop.v1', cb.checked ? '1' : '0'); } catch (e) {}
+    });
+  })();
+
   window.__tbApi = { order: function(){ return order.slice(); }, add: add, remove: remove,
                      open: open, close: close, reset: function(){ order = DEFAULT.slice(); apply(); render(); save(); } };
 })();
