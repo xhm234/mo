@@ -83,8 +83,8 @@ html.standalone .stage{bottom:0;height:auto}
 .mode-dot{position:absolute;bottom:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--accent);display:none;box-shadow:0 0 0 1.5px var(--panel);}
 .icon-btn.on .mode-dot{display:block;}
 /* 点击反馈只给播放 / 暂停 / 声音 / 主次 / 全屏 / 推送这六个按钮，其余不闪不缩 */
-#bPlay,#bPause,#bMute,#bMode,#bFull,#bClip{transition:transform .12s ease,color .12s ease}
-#bPlay:active,#bPause:active,#bMute:active,#bMode:active,#bFull:active,#bClip:active{transform:scale(.86)}
+#bPlay,#bPause,#bMute,#bMode,#bFull,#bClip,#bList{transition:transform .12s ease,color .12s ease}
+#bPlay:active,#bPause:active,#bMute:active,#bMode:active,#bFull:active,#bClip:active,#bList:active{transform:scale(.82);color:#c9a6ff}
 .icon-btn.tap{color:var(--accent)}
 .icon-btn.tap .mode-dot{display:block;animation:tabDot .45s ease}
 @keyframes tabDot{0%{transform:scale(.4);opacity:0}40%{transform:scale(1.35);opacity:1}100%{transform:scale(1);opacity:1}}
@@ -182,7 +182,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar{
   position:fixed;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);left:50%;transform:translateX(-50%);z-index:75;
   display:flex;align-items:center;gap:14px;padding:8px 12px;background:var(--panel);border-radius:999px;
-  width:max-content;max-width:272px;
+  width:max-content;max-width:322px;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   touch-action:pan-x pan-y;cursor:grab;user-select:none;-webkit-user-select:none;transition:opacity .3s;
 }
@@ -651,6 +651,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   <button class="icon-btn" id="bMode" title="主次播放">
     <svg viewBox="0 0 24 24"><path d="M3 5h18v10H3V5zm0 12h11v2H3v-2zm13 0h5v2h-5v-2z"/></svg>
     <span class="mode-dot"></span>
+  </button>
+  <button class="icon-btn" id="bList" title="播放列表（单项全屏）">
+    <svg viewBox="0 0 24 24"><path d="M4 6h2v2H4V6zm4 0h12v2H8V6zM4 11h2v2H4v-2zm4 0h12v2H8v-2zM4 16h2v2H4v-2zm4 0h12v2H8v-2z"/></svg>
   </button>
   <button class="icon-btn" id="bLayout" title="布局">
     <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>
@@ -1197,7 +1200,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 04:10 列表模式';
+const APP_BUILD = '2026-12-13 05:20 列表全屏';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3077,7 +3080,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v53 列表模式';
+      t.textContent = '344553 + v54 列表全屏';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8448,7 +8451,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v53 列表模式</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v54 列表全屏</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8462,7 +8465,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v53 列表模式';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v54 列表全屏';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8803,104 +8806,214 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-<!-- ===== 播放列表模式（第三种模式，独立单路播放，绕开多路解码限制） ===== -->
+<!-- ===== 播放列表模式 v54：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
-#plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;flex-direction:column;
-  padding:calc(env(safe-area-inset-top,0px) + 6px) 0 0}
-#plLayer.show{display:flex}
-#plTop{display:flex;align-items:center;gap:8px;padding:0 10px 6px;flex:0 0 auto}
-#plTop .ttl{flex:1;min-width:0;color:#eee;font:600 12px/1.4 -apple-system,sans-serif;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#plTop button{border:0;border-radius:7px;background:#1d1d20;color:#ddd;font:600 12px/1 -apple-system,sans-serif;padding:8px 11px}
-#plTop button.on{background:#b06bff;color:#fff}
-#plStage{position:relative;flex:0 0 auto;background:#000;aspect-ratio:16/9;max-height:52vh;display:flex;align-items:center;justify-content:center}
-#plVideo{width:100%;height:100%;object-fit:contain;background:#000}
-#plEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;
-  gap:6px;color:#666;font:500 13px/1.6 -apple-system,sans-serif;text-align:center;pointer-events:none}
-#plBar{flex:0 0 auto;height:3px;background:#1a1a1c}
-#plBar i{display:block;height:100%;width:0;background:#b06bff}
-#plOps{display:flex;gap:8px;padding:8px 10px;flex:0 0 auto}
-#plOps button{flex:1;border:0;border-radius:8px;background:#1d1d20;color:#eee;font:600 13px/1 -apple-system,sans-serif;padding:11px 0}
-#plOps button.main{background:#2a2a2e}
-#plList{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px calc(env(safe-area-inset-bottom,0px) + 10px)}
-.pl-item{display:flex;align-items:center;gap:9px;padding:10px 10px;border-radius:9px;background:#111114;margin-bottom:6px}
-.pl-item.on{background:#241a33;outline:1px solid rgba(190,150,255,.55)}
-.pl-item .no{flex:0 0 22px;color:#7a7a80;font:600 11px/1 ui-monospace,monospace;text-align:right}
+#plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#plLayer.show{display:block}
+#plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#plDim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+#plTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 14px;
+  background:linear-gradient(#000000d9,#00000000);transition:opacity .22s ease}
+#plTop .t{flex:1;min-width:0;color:#f4f4f6;font:600 13px/1.35 -apple-system,sans-serif;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 4px #000}
+#plTop button,#plDH button{border:0;border-radius:8px;background:#ffffff1f;color:#f0f0f2;
+  font:600 12px/1 -apple-system,sans-serif;padding:8px 12px;backdrop-filter:blur(6px)}
+#plTop button:active,#plDH button:active{transform:scale(.94);background:#ffffff3a}
+#plCenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;align-items:center;gap:24px;transition:opacity .22s ease}
+#plCenter button{border:0;border-radius:50%;background:#0000008c;color:#fff;
+  font:700 17px/1 -apple-system,sans-serif;width:50px;height:50px;
+  display:flex;align-items:center;justify-content:center;border:1px solid #ffffff2e}
+#plCenter button:active{transform:scale(.9);background:#000000c9}
+#plToggle{width:64px;height:64px;font-size:22px;background:#ffffff26}
+#plBottom{position:absolute;left:0;right:0;bottom:0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);
+  background:linear-gradient(#00000000,#000000e0 42%);transition:opacity .22s ease}
+.pl-line{display:flex;align-items:center;gap:10px}
+.pl-line span{flex:0 0 auto;color:#dfe0e4;font:600 11px/1 ui-monospace,monospace;
+  min-width:38px;text-align:center;text-shadow:0 1px 3px #000}
+#plSeek{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;
+  background:#ffffff33;outline:0;margin:0}
+#plSeek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+  background:#d9bcff;box-shadow:0 0 6px #b06bff88}
+.pl-btns{display:flex;align-items:center;gap:8px;margin-top:12px}
+.pl-btns button{flex:1;border:0;border-radius:9px;background:#ffffff1c;color:#eee;
+  font:600 12px/1 -apple-system,sans-serif;padding:11px 0}
+.pl-btns button:active{transform:scale(.96);background:#ffffff33}
+.pl-btns button.on{background:#b06bff;color:#fff}
+.pl-btns button.mini{flex:0 0 52px}
+#plLayer.idle #plTop,#plLayer.idle #plBottom,#plLayer.idle #plCenter{opacity:0;pointer-events:none}
+#plScrim{position:absolute;inset:0;background:#000000a6;opacity:0;pointer-events:none;transition:opacity .22s ease}
+#plLayer.drawer #plScrim{opacity:1;pointer-events:auto}
+#plDrawer{position:absolute;top:0;right:0;bottom:0;width:79%;max-width:340px;background:#0c0c0ff7;
+  border-left:1px solid #ffffff14;transform:translateX(103%);transition:transform .26s cubic-bezier(.22,.8,.28,1);
+  display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 0 calc(env(safe-area-inset-bottom,0px) + 8px)}
+#plLayer.drawer #plDrawer{transform:none}
+#plDH{display:flex;align-items:center;gap:8px;padding:0 12px 9px;flex:0 0 auto}
+#plDH .t2{flex:1;color:#e8e8ec;font:600 12px/1.4 -apple-system,sans-serif}
+#plDL{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 10px 6px;position:relative;
+  overscroll-behavior:contain}
+#plDF{flex:0 0 auto;padding:8px 10px 0}
+#plDF button{width:100%;border:0;border-radius:9px;background:#b06bff;color:#fff;
+  font:700 13px/1 -apple-system,sans-serif;padding:13px 0}
+#plDF button:active{transform:scale(.98);background:#c184ff}
+.pl-item{display:flex;align-items:center;gap:9px;height:46px;padding:0 10px;border-radius:9px;
+  background:#151519;margin-bottom:6px;transition:background .15s,outline-color .15s,transform .15s;
+  outline:1px solid transparent;touch-action:pan-y;position:relative}
+.pl-item.on{background:#241a33;outline-color:#be96ff8c}
+.pl-item.drag{background:#2d2140;outline-color:#be96ff;box-shadow:0 8px 20px #000a;z-index:5;transition:none;will-change:transform}
+.pl-item .no{flex:0 0 20px;color:#75757d;font:600 11px/1 ui-monospace,monospace;text-align:right}
 .pl-item.on .no{color:#c9a6ff}
-.pl-item .nm{flex:1;min-width:0;color:#ddd;font:500 12px/1.4 -apple-system,sans-serif;
+.pl-item .nm{flex:1;min-width:0;color:#dcdce2;font:500 12px/1.35 -apple-system,sans-serif;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pl-item .du{flex:0 0 auto;color:#777;font:500 11px/1 ui-monospace,monospace}
-.pl-item .del{flex:0 0 auto;border:0;background:transparent;color:#666;font:600 15px/1 -apple-system,sans-serif;padding:2px 4px}
-.pl-none{color:#555;text-align:center;padding:26px 0;font:500 12px/1.7 -apple-system,sans-serif}
+.pl-item .du{flex:0 0 auto;color:#6f6f78;font:500 11px/1 ui-monospace,monospace}
+.pl-item .del{flex:0 0 auto;border:0;background:none;color:#5e5e66;font:600 16px/1 -apple-system,sans-serif;padding:0 2px 0 6px}
+.pl-item .del:active{color:#ff7a7a}
+.pl-none{color:#555;text-align:center;padding:30px 6px;font:500 12px/1.8 -apple-system,sans-serif}
+#plDrop{position:absolute;left:10px;right:10px;height:2px;border-radius:2px;background:#c9a6ff;
+  box-shadow:0 0 8px #b06bff;display:none;pointer-events:none;z-index:6}
+#plHud{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);background:#000000b8;
+  color:#fff;font:600 13px/1 -apple-system,sans-serif;padding:10px 16px;border-radius:10px;
+  opacity:0;transition:opacity .18s;pointer-events:none;white-space:nowrap}
+#plHud.on{opacity:1}
 </style>
+
 <div id="plLayer">
+  <video id="plVideo" playsinline webkit-playsinline preload="metadata"></video>
+  <div id="plDim"></div>
   <div id="plTop">
     <button id="plClose">关闭</button>
-    <div class="ttl" id="plTitle">播放列表 · 0 条</div>
-    <button id="plLoop" class="on">循环</button>
+    <div class="t" id="plTitle">播放列表</div>
+    <button id="plRefresh">刷新</button>
   </div>
-  <div id="plStage">
-    <video id="plVideo" playsinline webkit-playsinline preload="metadata"></video>
-    <div id="plEmpty">还没有条目<br>点「添加」选视频</div>
+  <div id="plCenter">
+    <button id="plPrevC">⏮</button>
+    <button id="plToggle">▶</button>
+    <button id="plNextC">⏭</button>
   </div>
-  <div id="plBar"><i></i></div>
-  <div id="plOps">
-    <button id="plPrev">上一条</button>
-    <button id="plPlay" class="main">播放</button>
-    <button id="plNext">下一条</button>
-    <button id="plAdd">添加</button>
+  <div id="plBottom">
+    <div class="pl-line">
+      <span id="plCur">0:00</span>
+      <input id="plSeek" type="range" min="0" max="1000" step="1" value="0">
+      <span id="plDur">0:00</span>
+    </div>
+    <div class="pl-btns">
+      <button class="mini" id="plLoop">循环</button>
+      <button class="mini" id="plAdd">＋添加</button>
+      <button class="mini" id="plListBtn">≡ 列表</button>
+    </div>
   </div>
-  <div id="plList"></div>
+  <div id="plScrim"></div>
+  <div id="plDrawer">
+    <div id="plDH">
+      <span class="t2" id="plDTitle">列表 · 0 条</span>
+      <button id="plDClose">收起</button>
+    </div>
+    <div id="plDL"><div id="plDrop"></div></div>
+    <div id="plDF"><button id="plDAdd">添加视频（可多选）</button></div>
+  </div>
+  <div id="plHud"></div>
 </div>
 
 <script>
-/* ================= 播放列表模式 =================
-   跟网格 / 主次并列的第三种模式：整页只有一个 video 在解码，
-   所以不受"多路并行解码能力"的限制。播完自动下一条，循环默认开。
-   进出本模式时会暂停网格里的所有视频，避免它们在后台占解码器。 */
+/* ================= 播放列表模式（第三种模式，独立单路播放） =================
+   与网格 / 主次完全隔离：整页只有本模式这一个 video 在解码，
+   打开时暂停网格所有视频与独立声轨，关闭后恢复。
+   - 入口：底部工具条「列表」按钮
+   - 右侧向左划 = 拉出列表；列表内向右划或点遮罩 = 收起
+   - 列表长按 = 拖拽排序
+   - 控件 3 秒无操作自动隐藏（抽屉同样 3 秒自动收回）
+   - 左半屏上下滑 = 画面亮度，右半屏上下滑 = 音量 */
 (function(){
   var layer = document.getElementById('plLayer');
   if (!layer) return;
   var video = document.getElementById('plVideo');
-  var listEl = document.getElementById('plList');
+  var dimEl = document.getElementById('plDim');
+  var listEl = document.getElementById('plDL');
+  var dropEl = document.getElementById('plDrop');
   var titleEl = document.getElementById('plTitle');
-  var emptyEl = document.getElementById('plEmpty');
-  var barEl = document.querySelector('#plBar i');
-  var btnPlay = document.getElementById('plPlay');
+  var dTitle = document.getElementById('plDTitle');
+  var curEl = document.getElementById('plCur');
+  var durEl = document.getElementById('plDur');
+  var seek = document.getElementById('plSeek');
+  var btnPlay = document.getElementById('plToggle');
   var btnLoop = document.getElementById('plLoop');
+  var hud = document.getElementById('plHud');
 
   var queue = [];
   var cur = -1;
   var looping = true;
   var open = false;
+  var drawerOpen = false;
+  var idleTimer = 0, hudTimer = 0;
+  var dimLevel = 0;
+  var dragging = false;
+  /* iOS 上 media.volume 只读、赋值被忽略；先测一次，避免手势假生效 */
+  var volOK = (function(){
+    try {
+      var v = video.volume, t = v > 0.5 ? 0.4 : 0.6;
+      video.volume = t;
+      var ok = Math.abs(video.volume - t) < 0.02;
+      video.volume = v;
+      return ok;
+    } catch (e) { return false; }
+  })();
+  var seeking = false;
 
   function fmt(t){
-    if (!isFinite(t) || t <= 0) return '--:--';
-    t = Math.round(t);
+    if (!isFinite(t) || t < 0) return '0:00';
+    t = Math.floor(t);
     var m = Math.floor(t / 60), ss = t % 60;
     return m + ':' + (ss < 10 ? '0' : '') + ss;
   }
-  function escapeHtml(v){
+  function esc(v){
     return String(v || '').replace(/[&<>"]/g, function(c){
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
     });
   }
-  function render(){
-    titleEl.textContent = '播放列表 · ' + queue.length + ' 条';
-    emptyEl.style.display = (cur >= 0 && queue[cur]) ? 'none' : 'flex';
+  function hudShow(txt){
+    hud.textContent = txt;
+    hud.classList.add('on');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(function(){ hud.classList.remove('on'); }, 1200);
+  }
+
+  /* ---------- 自动隐藏 ---------- */
+  function bump(){
+    if (!open) return;
+    layer.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function(){
+      if (dragging || seeking) { bump(); return; }
+      layer.classList.add('idle');
+      if (drawerOpen) closeDrawer(true);
+    }, 3000);
+  }
+  layer.addEventListener('pointerdown', function(){ bump(); }, true);
+  layer.addEventListener('pointermove', function(){ if (!dragging) bump(); }, true);
+
+  /* ---------- 列表渲染 ---------- */
+  function renderList(){
+    titleEl.textContent = queue.length ? ('播放列表 · ' + (cur >= 0 ? (cur + 1) + '/' : '') + queue.length) : '播放列表';
+    dTitle.textContent = '列表 · ' + queue.length + ' 条';
     if (!queue.length){
-      listEl.innerHTML = '<div class="pl-none">列表是空的<br>点「添加」选择本地视频，长按「添加」贴链接</div>';
+      listEl.innerHTML = '<div id="plDrop"></div><div class="pl-none">列表是空的<br>点下面「添加视频」选择本地视频</div>';
+      dropEl = document.getElementById('plDrop');
       return;
     }
-    listEl.innerHTML = queue.map(function(it, i){
+    var html = '<div id="plDrop"></div>' + queue.map(function(it, i){
       return '<div class="pl-item' + (i === cur ? ' on' : '') + '" data-i="' + i + '">' +
              '<span class="no">' + (i + 1) + '</span>' +
-             '<span class="nm">' + escapeHtml(it.name) + '</span>' +
+             '<span class="nm">' + esc(it.name) + '</span>' +
              '<span class="du">' + fmt(it.dur) + '</span>' +
              '<button class="del" data-del="' + i + '">×</button></div>';
     }).join('');
+    listEl.innerHTML = html;
+    dropEl = document.getElementById('plDrop');
   }
 
+  /* ---------- 与网格隔离 ---------- */
   function stopOthers(){
     try {
       (state.slots || []).forEach(function(s){ try { if (s.media) s.media.pause(); } catch (e) {} });
@@ -8917,12 +9030,16 @@ if ('serviceWorker' in navigator) {
     } catch (e) {}
   }
 
+  /* ---------- 播放 ---------- */
   function playAt(i){
     if (!queue.length) return;
     if (i < 0) i = queue.length - 1;
     if (i >= queue.length) i = 0;
     cur = i;
     var it = queue[i];
+    curEl.textContent = '0:00';
+    durEl.textContent = '0:00';
+    seek.value = 0;
     try {
       video.pause();
       video.src = it.url;
@@ -8930,17 +9047,37 @@ if ('serviceWorker' in navigator) {
       var p = video.play();
       if (p && p.catch) p.catch(function(){});
     } catch (e) {}
-    render();
-    try { var on = listEl.querySelector('.pl-item.on'); if (on) on.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    renderList();
+    var on = listEl.querySelector('.pl-item.on');
+    if (on) { try { on.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    bump();
+  }
+  function togglePlay(){
+    if (!queue.length) { pick(); return; }
+    if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function(){}); }
+    else video.pause();
+    bump();
+  }
+  function refresh(){
+    var t = video.currentTime || 0;
+    try {
+      video.load();
+      setTimeout(function(){
+        try { video.currentTime = t; var p = video.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {}
+      }, 80);
+    } catch (e) {}
+    hudShow('已重新加载');
+    bump();
   }
 
   function addFiles(files){
     [].forEach.call(files || [], function(f){
       if (!/^video\//.test(f.type) && !/\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)) return;
-      queue.push({ name: f.name, url: URL.createObjectURL(f), dur: 0, own: true });
+      queue.push({ name: f.name, url: URL.createObjectURL(f), dur: 0 });
     });
-    render();
+    renderList();
     if (cur < 0 && queue.length) playAt(0);
+    else bump();
   }
   function addLinks(text){
     String(text || '').split(/[\r\n]+/).map(function(x){ return x.trim(); }).filter(Boolean)
@@ -8948,8 +9085,18 @@ if ('serviceWorker' in navigator) {
         var nm = (u.split('/').pop() || u).split('?')[0];
         queue.push({ name: nm, url: u, dur: 0 });
       });
-    render();
+    renderList();
     if (cur < 0 && queue.length) playAt(0);
+    else bump();
+  }
+  function moveItem(from, to){
+    if (from === to || from < 0 || to < 0 || from >= queue.length || to >= queue.length) return false;
+    var curObj = queue[cur];
+    var it = queue.splice(from, 1)[0];
+    queue.splice(to, 0, it);
+    cur = curObj ? queue.indexOf(curObj) : cur;
+    renderList();
+    return true;
   }
 
   function pick(){
@@ -8957,31 +9104,140 @@ if ('serviceWorker' in navigator) {
     inp.type = 'file';
     inp.accept = 'video/*';
     inp.multiple = true;
-    inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(inp);
     inp.addEventListener('change', function(){
       addFiles(inp.files);
       setTimeout(function(){ try { inp.remove(); } catch (e) {} }, 1500);
     });
     inp.click();
+    bump();
   }
 
-  document.getElementById('plClose').addEventListener('click', function(){ close(); });
-  document.getElementById('plNext').addEventListener('click', function(){ playAt(cur + 1); });
-  document.getElementById('plPrev').addEventListener('click', function(){ playAt(cur - 1); });
-  document.getElementById('plAdd').addEventListener('click', function(){ pick(); });
-  btnPlay.addEventListener('click', function(){
-    if (!queue.length) { pick(); return; }
-    if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function(){}); }
-    else video.pause();
+  /* ---------- 抽屉 ---------- */
+  function openDrawer(){
+    if (!open) return;
+    drawerOpen = true;
+    layer.classList.add('drawer');
+    layer.classList.remove('idle');
+    renderList();
+    bump();
+  }
+  function closeDrawer(silent){
+    drawerOpen = false;
+    layer.classList.remove('drawer');
+    if (!silent) bump();
+  }
+
+  /* ---------- 手势 ---------- */
+  var g = { x0: 0, y0: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false };
+  layer.addEventListener('pointerdown', function(e){
+    if (e.target.closest('button') || e.target.closest('#plDrawer') ||
+        e.target.closest('#plSeek') || e.target.closest('#plBottom') ||
+        e.target.closest('#plTop')) { g.active = false; return; }
+    g.active = true; g.moved = false; g.mode = '';
+    g.x0 = e.clientX; g.y0 = e.clientY;
+    g.vol0 = video.volume; g.dim0 = dimLevel;
+    if (e.clientX > window.innerWidth * 0.7) g.mode = 'drawer';
+  }, true);
+
+  layer.addEventListener('pointermove', function(e){
+    if (!g.active) return;
+    var dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    if (!g.mode && (Math.abs(dx) > 14 || Math.abs(dy) > 14)){
+      if (Math.abs(dy) > Math.abs(dx) + 4){
+        g.mode = (g.x0 < window.innerWidth / 2) ? 'dim' : 'vol';
+      } else if (dx < 0) {
+        g.mode = 'swipeopen';
+      } else {
+        g.mode = 'none';
+      }
+    }
+    if (g.mode === 'drawer'){
+      if (dx < -34){ g.mode = 'done'; openDrawer(); }
+    } else if (g.mode === 'swipeopen'){
+      if (dx < -40){ g.mode = 'done'; openDrawer(); }
+    } else if (g.mode === 'dim'){
+      g.moved = true;
+      var d = Math.max(0, Math.min(0.82, g.dim0 - dy / (window.innerHeight * 0.9)));
+      dimLevel = d;
+      dimEl.style.opacity = d.toFixed(3);
+      hudShow('画面亮度 ' + Math.round((1 - d / 0.82) * 100) + '%');
+    } else if (g.mode === 'vol'){
+      g.moved = true;
+      if (!volOK) { hudShow('音量请用机身侧键'); return; }
+      var v = Math.max(0, Math.min(1, g.vol0 - dy / (window.innerHeight * 0.9)));
+      try { video.volume = v; } catch (er) {}
+      if (v > 0) video.muted = false;
+      hudShow('音量 ' + Math.round(v * 100) + '%');
+    } else if (Math.abs(dx) > 10 || Math.abs(dy) > 10){
+      g.moved = true;
+    }
+  }, true);
+
+  layer.addEventListener('pointerup', function(e){
+    if (!g.active) return;
+    g.active = false;
+    if (!g.moved && !g.mode){
+      if (layer.classList.contains('idle')) bump();
+      else { clearTimeout(idleTimer); layer.classList.add('idle'); if (drawerOpen) closeDrawer(true); }
+    }
+    g.mode = '';
+  }, true);
+
+  /* ---------- 进度条 ---------- */
+  seek.addEventListener('input', function(){
+    seeking = true;
+    var d = video.duration || 0;
+    curEl.textContent = fmt(d * (seek.value / 1000));
+    bump();
   });
+  seek.addEventListener('change', function(){
+    var d = video.duration || 0;
+    try { video.currentTime = d * (seek.value / 1000); } catch (e) {}
+    seeking = false;
+    bump();
+  });
+  video.addEventListener('timeupdate', function(){
+    if (seeking) return;
+    if (!video.duration) return;
+    seek.value = Math.round(video.currentTime / video.duration * 1000);
+    curEl.textContent = fmt(video.currentTime);
+  });
+  video.addEventListener('loadedmetadata', function(){
+    if (cur >= 0 && queue[cur]) { queue[cur].dur = video.duration || 0; renderList(); }
+    durEl.textContent = fmt(video.duration || 0);
+    seek.value = 0;
+  });
+  video.addEventListener('play', function(){ btnPlay.textContent = '❚❚'; });
+  video.addEventListener('pause', function(){ btnPlay.textContent = '▶'; });
+  video.addEventListener('ended', function(){
+    if (!queue.length) return;
+    if (cur + 1 < queue.length) playAt(cur + 1);
+    else if (looping) playAt(0);
+    else btnPlay.textContent = '▶';
+  });
+
+  /* ---------- 按钮 ---------- */
+  document.getElementById('plClose').addEventListener('click', function(){ close(); });
+  document.getElementById('plRefresh').addEventListener('click', refresh);
+  btnPlay.addEventListener('click', togglePlay);
+  document.getElementById('plPrevC').addEventListener('click', function(){ playAt(cur - 1); });
+  document.getElementById('plNextC').addEventListener('click', function(){ playAt(cur + 1); });
+  document.getElementById('plListBtn').addEventListener('click', function(){
+    drawerOpen ? closeDrawer() : openDrawer();
+  });
+  document.getElementById('plDClose').addEventListener('click', function(){ closeDrawer(); });
+  document.getElementById('plScrim').addEventListener('click', function(){ closeDrawer(); });
+  document.getElementById('plAdd').addEventListener('click', pick);
+  document.getElementById('plDAdd').addEventListener('click', pick);
   btnLoop.addEventListener('click', function(){
     looping = !looping;
     btnLoop.classList.toggle('on', looping);
     btnLoop.textContent = looping ? '循环' : '不循环';
+    bump();
   });
-
-  /* 长按「添加」= 粘贴链接 */
+  /* 长按「＋添加」= 贴链接（网络播放） */
   (function(){
     var tid = 0, btn = document.getElementById('plAdd');
     btn.addEventListener('pointerdown', function(){
@@ -8996,6 +9252,7 @@ if ('serviceWorker' in navigator) {
     });
   })();
 
+  /* ---------- 列表：点击播放 / 删除 / 拖拽排序 ---------- */
   listEl.addEventListener('click', function(e){
     var del = e.target.closest('[data-del]');
     if (del){
@@ -9003,50 +9260,140 @@ if ('serviceWorker' in navigator) {
       queue.splice(i, 1);
       if (i === cur){
         if (queue.length) playAt(Math.min(i, queue.length - 1));
-        else { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (er) {} cur = -1; }
-      } else if (i < cur) cur--;
-      render();
+        else { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (er) {} cur = -1; renderList(); }
+      } else {
+        if (i < cur) cur--;
+        renderList();
+      }
       return;
     }
     var row = e.target.closest('[data-i]');
     if (row) playAt(Number(row.getAttribute('data-i')));
   });
 
-  video.addEventListener('loadedmetadata', function(){
-    if (cur >= 0 && queue[cur]) { queue[cur].dur = video.duration || 0; render(); }
+  var dg = { el: null, idx: -1, y0: 0, timer: 0, target: -1, pid: null };
+  function itemRects(exclude){
+    var arr = [];
+    [].forEach.call(listEl.querySelectorAll('.pl-item'), function(el, i){
+      if (el === exclude) return;
+      var r = el.getBoundingClientRect();
+      arr.push({ el: el, top: r.top, h: r.height, i: Number(el.getAttribute('data-i')) });
+    });
+    return arr;
+  }
+  function dropTo(y, exclude){
+    var rects = itemRects(exclude), best = -1, bestD = 1e9, after = false;
+    rects.forEach(function(r){
+      var c = r.top + r.h / 2, d = Math.abs(y - c);
+      if (d < bestD){ bestD = d; best = r.i; after = y > c; }
+    });
+    if (best < 0) return -1;
+    return after ? best + 1 : best;
+  }
+  listEl.addEventListener('pointerdown', function(e){
+    var item = e.target.closest('.pl-item');
+    if (!item || e.target.closest('.del')) return;
+    dg.el = item; dg.idx = Number(item.getAttribute('data-i'));
+    dg.y0 = e.clientY; dg.timer = 0; dg.pid = e.pointerId; dg.target = dg.idx;
+    clearTimeout(dg.timer);
+    dg.timer = setTimeout(function(){
+      dragging = true;
+      item.classList.add('drag');
+      try { item.setPointerCapture(dg.pid); } catch (x) {}
+      clearTimeout(idleTimer);
+      try { navigator.vibrate && navigator.vibrate(8); } catch (x) {}
+    }, 320);
   });
-  video.addEventListener('timeupdate', function(){
-    if (!video.duration) return;
-    barEl.style.width = (video.currentTime / video.duration * 100).toFixed(1) + '%';
+  listEl.addEventListener('pointermove', function(e){
+    if (!dg.el) return;
+    if (!dragging){
+      if (Math.abs(e.clientY - dg.y0) > 10) { clearTimeout(dg.timer); dg.el = null; }
+      return;
+    }
+    e.preventDefault && e.preventDefault();
+    var dy = e.clientY - dg.y0;
+    dg.el.style.transform = 'translateY(' + dy + 'px)';
+    var t = dropTo(e.clientY, dg.el);
+    if (t < 0) return;
+    dg.target = t;
+    var rects = itemRects(dg.el), ref = null;
+    rects.forEach(function(r){ if (r.i === (t >= queue.length - 1 ? queue.length - 1 : t)) ref = r; });
+    var lr = listEl.getBoundingClientRect();
+    if (ref){
+      dropEl.style.display = 'block';
+      dropEl.style.top = (ref.top - lr.top + listEl.scrollTop - 3) + 'px';
+    }
   });
-  video.addEventListener('play', function(){ btnPlay.textContent = '暂停'; });
-  video.addEventListener('pause', function(){ btnPlay.textContent = '播放'; });
-  video.addEventListener('ended', function(){
-    if (!queue.length) return;
-    if (cur + 1 < queue.length) playAt(cur + 1);
-    else if (looping) playAt(0);
-    else btnPlay.textContent = '播放';
-  });
+  function endDrag(){
+    clearTimeout(dg.timer);
+    if (dragging && dg.el){
+      var from = dg.idx, to = dg.target;
+      dg.el.style.transform = '';
+      dg.el.classList.remove('drag');
+      if (dropEl) dropEl.style.display = 'none';
+      if (to > from) to -= 1;
+      if (to >= 0 && to < queue.length && to !== from) moveItem(from, to);
+    }
+    dragging = false;
+    dg.el = null; dg.idx = -1; dg.target = -1;
+    bump();
+  }
+  listEl.addEventListener('pointerup', endDrag);
+  listEl.addEventListener('pointercancel', endDrag);
+  listEl.addEventListener('pointerleave', function(){ if (dg.el && !dragging) { clearTimeout(dg.timer); dg.el = null; } });
 
+  /* ---------- 开关 ---------- */
   function openPl(){
     if (open) return;
     open = true;
     layer.classList.add('show');
     stopOthers();
-    render();
-    if (cur < 0 && queue.length) playAt(0);
+    renderList();
+    if (cur >= 0 && queue[cur] && video.getAttribute('src')){
+      var p = video.play(); if (p && p.catch) p.catch(function(){});
+    } else if (queue.length){
+      playAt(0);
+    }
+    bump();
   }
   function close(){
     if (!open) return;
     open = false;
     layer.classList.remove('show');
+    layer.classList.remove('drawer');
+    drawerOpen = false;
+    clearTimeout(idleTimer);
     try { video.pause(); } catch (e) {}
     resumeOthers();
   }
 
   window.__plOpen = openPl;
   window.__plClose = close;
-  window.__plApi = { get queue(){ return queue; }, addLinks: addLinks, playAt: playAt, open: openPl, close: close };
+  window.__plApi = {
+    get queue(){ return queue; },
+    get cur(){ return cur; },
+    addLinks: addLinks, playAt: playAt, moveItem: moveItem,
+    open: openPl, close: close,
+    openDrawer: openDrawer, closeDrawer: closeDrawer,
+    isOpen: function(){ return open; },
+    isIdle: function(){ return layer.classList.contains('idle'); },
+    isDrawer: function(){ return drawerOpen; }
+  };
+})();
+</script>
+
+<script>
+/* 底部工具条「列表」按钮：按下反馈 + 打开全屏播放列表 */
+(function(){
+  var b = document.getElementById('bList');
+  if (!b) return;
+  b.addEventListener('pointerdown', function(){
+    b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
+    clearTimeout(b.__t); b.__t = setTimeout(function(){ b.classList.remove('tap'); }, 480);
+  }, true);
+  b.addEventListener('click', function(){
+    if (window.__plOpen) window.__plOpen();
+  });
 })();
 </script>
 </body>
