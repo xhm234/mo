@@ -22,7 +22,7 @@
     --warn-red:#ef4444;
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-  html,body{height:100%;}
+  html,body{min-height:100%;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
     color:var(--text);
@@ -49,13 +49,13 @@
   .phone.theme-snow{background:linear-gradient(180deg,#edf4fa 0%,#e2edf6 45%,#d9e7f2 100%);}
   .phone.theme-cloud{background:linear-gradient(180deg,#e9eff7 0%,#dfe8f3 45%,#d6e1ee 100%);}
 
-  .content{position:relative;z-index:1;padding:0 16px 30px;}
+  .content{position:relative;z-index:1;padding:0 16px calc(56px + env(safe-area-inset-bottom));}
 
   /* ===== 顶部 ===== */
   header.topbar{
     position:sticky;top:0;z-index:20;
     display:flex;align-items:center;justify-content:space-between;
-    padding:14px 4px 12px;
+    padding:calc(14px + env(safe-area-inset-top)) 4px 12px;
     background:linear-gradient(180deg,rgba(234,243,255,.94),rgba(234,243,255,0));
     backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
   }
