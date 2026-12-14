@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 21:20 双指缩放';
+const APP_BUILD = '2026-12-13 21:40 撤回缩放';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3092,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v68 双指缩放';
+      t.textContent = '344553 + v69 撤回缩放';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8580,7 +8580,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v68 双指缩放</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v69 撤回缩放</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8594,7 +8594,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v68 双指缩放';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v69 撤回缩放';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8938,10 +8938,9 @@ if ('serviceWorker' in navigator) {
 <!-- ===== 播放列表模式 v67：全屏播放器 + 右侧抽屉 + 拖拽排序 + 手势 ===== -->
 <style>
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
-  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
-  touch-action:none;overscroll-behavior:contain}
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #plLayer.show{display:block}
-#plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none;transform-origin:center center;will-change:transform}
+#plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 #plDim{position:absolute;z-index:0;inset:0;background:#000;opacity:0;pointer-events:none}
 #plTop{position:absolute;z-index:3;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
   padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 14px;
@@ -9183,7 +9182,6 @@ if ('serviceWorker' in navigator) {
     if (i >= queue.length) i = 0;
     cur = i;
     var it = queue[i];
-    try { resetZoom(); } catch (e) {}
     /* 换一条就回到 1×，避免上一条的倍速带到下一条 */
     speedNow = 1;
     try { video.playbackRate = 1; } catch (e) {}
@@ -9321,45 +9319,6 @@ if ('serviceWorker' in navigator) {
      垂直：左半屏上下 = 画面亮度，右半屏上下 = 播放速度（0.5×–2×，带竖向指示条）
      水平：左划 = 下一条，右划 = 上一条；从右边缘起手左划才是拉出列表 */
   var g = { x0: 0, y0: 0, dx: 0, dy: 0, mode: '', moved: false, vol0: 1, dim0: 0, active: false, edge: false };
-
-  /* ---------- 双指捏合缩放 ----------
-     列表模式独占：网格和主次都不走这套。放大后单指拖动 = 平移画面，
-     所以缩放状态下一律不切歌、不调亮度速度；缩回 1× 才恢复原手势。
-     1×–4×，松手时贴着 1× 的自动归位。 */
-  var pts = {};
-  var zoom = 1, panX = 0, panY = 0, zoomFrom = 1, pinchD0 = 0, pinchMode = false;
-
-  function applyZoom(){
-    try {
-      video.style.transform = 'translate(' + panX.toFixed(1) + 'px,' + panY.toFixed(1) + 'px) scale(' + zoom.toFixed(3) + ')';
-    } catch (e) {}
-  }
-  function clampPan(){
-    var mx = (zoom - 1) * window.innerWidth / 2;
-    var my = (zoom - 1) * window.innerHeight / 2;
-    panX = Math.max(-mx, Math.min(mx, panX));
-    panY = Math.max(-my, Math.min(my, panY));
-  }
-  function resetZoom(){
-    zoom = 1; panX = 0; panY = 0;
-    applyZoom();
-  }
-  /* 只认最近落下的两根：iOS 偶发丢 pointerup，残留指针不能影响距离计算 */
-  function pinchPair(){
-    var ids = Object.keys(pts);
-    if (ids.length < 2) return null;
-    ids.sort(function(a, b){ return (pts[b].t || 0) - (pts[a].t || 0); });
-    return [pts[ids[0]], pts[ids[1]]];
-  }
-  function pinchDist(){
-    var p = pinchPair();
-    if (!p) return 0;
-    return Math.sqrt(Math.pow(p[0].x - p[1].x, 2) + Math.pow(p[0].y - p[1].y, 2));
-  }
-  /* iOS 的页面级捏合（gesture 事件）也会跟着触发，一并按掉 */
-  ['gesturestart','gesturechange','gestureend'].forEach(function(t){
-    layer.addEventListener(t, function(e){ try { e.preventDefault(); } catch (x) {} }, { passive: false });
-  });
   var volSim = 1;
   var speedNow = 1;
   function fmtSpeed(x){ return (Math.round(x * 100) / 100).toString() + '×'; }
@@ -9379,17 +9338,6 @@ if ('serviceWorker' in navigator) {
   }
 
   layer.addEventListener('pointerdown', function(e){
-    /* 两指落下 = 捏合缩放，先于一切单指手势判断 */
-    /* 超过 1.2 秒没动的指针视为残留清掉，避免丢抬起事件后一直卡在捏合态 */
-    if (e.pointerId !== undefined) Object.keys(pts).forEach(function(k){
-      if (k !== String(e.pointerId) && Date.now() - (pts[k].t || 0) > 1200) delete pts[k];
-    });
-    if (e.pointerType === 'touch' || e.pointerId !== undefined) pts[e.pointerId] = { x: e.clientX, y: e.clientY, t: Date.now() };
-    if (Object.keys(pts).length >= 2 && !(e.target.closest && e.target.closest('#plDrawer'))){
-      if (!pinchMode){ pinchMode = true; pinchD0 = pinchDist() || 1; zoomFrom = zoom; }
-      g.active = false; g.mode = '';
-      return;
-    }
     if (e.target.closest('button') || e.target.closest('#plSeek') ||
         e.target.closest('#plBottom') || e.target.closest('#plTop')) { g.active = false; return; }
     if (e.target.closest('#plDrawer')){
@@ -9402,31 +9350,12 @@ if ('serviceWorker' in navigator) {
     g.x0 = e.clientX; g.y0 = e.clientY;
     g.spd0 = speedNow;
     g.dim0 = dimLevel;
-    g.panX0 = panX; g.panY0 = panY;
     g.edge = e.clientX > window.innerWidth * 0.78;
   }, true);
 
   layer.addEventListener('pointermove', function(e){
-    if (pinchMode){
-      if (pts[e.pointerId]) pts[e.pointerId] = { x: e.clientX, y: e.clientY, t: Date.now() };
-      var d = pinchDist();
-      if (d > 2 && pinchD0 > 2){
-        zoom = Math.max(1, Math.min(4, zoomFrom * d / pinchD0));
-        clampPan(); applyZoom();
-        hudShow('画面 ' + zoom.toFixed(1) + '×');
-      }
-      return;
-    }
     if (!g.active) return;
     var dx = e.clientX - g.x0, dy = e.clientY - g.y0;
-    /* 已经放大了：单指拖动是挪画面，不再切歌/调亮度速度 */
-    if (zoom > 1.01){
-      g.mode = 'pan'; g.moved = true;
-      panX = (g.panX0 || 0) + dx;
-      panY = (g.panY0 || 0) + dy;
-      clampPan(); applyZoom();
-      return;
-    }
     g.dx = dx; g.dy = dy;
     if (!g.mode && (Math.abs(dx) > 14 || Math.abs(dy) > 14)){
       if (Math.abs(dx) > Math.abs(dy) * 1.15){
@@ -9462,17 +9391,8 @@ if ('serviceWorker' in navigator) {
   }, true);
 
   layer.addEventListener('pointerup', function(e){
-    if (pts[e.pointerId]) delete pts[e.pointerId];
-    if (pinchMode && Object.keys(pts).length < 2){
-      pinchMode = false;
-      /* 缩到 1.15× 以内就吸附回 1×，免得卡在 1.1× 这种尴尬倍数 */
-      if (zoom <= 1.15) resetZoom();
-      hudShow(zoom > 1.01 ? ('画面 ' + zoom.toFixed(1) + '×  ·  双指捏回原大小') : '画面 1×');
-      return;
-    }
     if (!g.active) return;
     g.active = false;
-    if (g.mode === 'pan'){ g.mode = ''; return; }
     if (!g.moved && !g.mode){
       showCtrl();
       if (drawerOpen) resetDrawerTimer();
@@ -9484,27 +9404,6 @@ if ('serviceWorker' in navigator) {
     }
     g.mode = '';
   }, true);
-
-  layer.addEventListener('pointercancel', function(e){
-    if (pts[e.pointerId]) delete pts[e.pointerId];
-    if (pinchMode && Object.keys(pts).length < 2){
-      pinchMode = false;
-      if (zoom <= 1.15) resetZoom();
-    }
-    if (g) { g.active = false; g.mode = ''; }
-  }, true);
-
-  /* 兜底：两指里只要有一根在别处抬起，也要结束捏合 */
-  function plPtrDrop(e){
-    if (!open) return;
-    if (pts[e.pointerId]) delete pts[e.pointerId];
-    if (pinchMode && Object.keys(pts).length < 2){
-      pinchMode = false;
-      if (zoom <= 1.15) resetZoom();
-    }
-  }
-  document.addEventListener('pointerup', plPtrDrop);
-  document.addEventListener('pointercancel', plPtrDrop);
 
   /* ---------- 进度条 ---------- */
   seek.addEventListener('input', function(){
@@ -9682,8 +9581,6 @@ if ('serviceWorker' in navigator) {
     if (open) return;
     open = true;
     layer.classList.add('show');
-    pts = {}; pinchMode = false;
-    try { resetZoom(); } catch (e) {}
     stopOthers();
     renderList();
     if (cur >= 0 && queue[cur] && video.getAttribute('src')){
@@ -9702,13 +9599,11 @@ if ('serviceWorker' in navigator) {
     clearTimeout(idleTimer);
     clearTimeout(drawerTimer);
     drawerOpen = false;
-    pts = {}; pinchMode = false;
-    try { resetZoom(); } catch (e) {}
     try { video.pause(); } catch (e) {}
     resumeOthers();
   }
 
-  window.__PL_VER = 'v68';
+  window.__PL_VER = 'v69';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
