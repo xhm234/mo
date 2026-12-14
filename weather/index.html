@@ -743,6 +743,7 @@
 
   /* ============ 渲染 ============ */
   var state={warnMode:"warn",forecastDays:"7",dailyCache:{}};
+  var lastRefreshAt=null;
   var apiCalls=0;
 
   function renderCurrent(n,updateTime){
@@ -757,7 +758,9 @@
     $("mPressure").textContent=n.pressure!=null?n.pressure+" hPa":"--";
     $("mPrecip").textContent=n.precip!=null?n.precip+" mm":"--";
     $("phone").className="phone "+themeOf(n.icon);
-    $("warnUpdate").textContent=updateTime?("更新于 "+fmtTime(updateTime)):"";
+    var upd=updateTime?("更新于 "+fmtTime(updateTime)):"";
+    if(lastRefreshAt){ upd+=(upd?" · ":"")+"本次刷新 "+fmtTime(lastRefreshAt); }
+    $("warnUpdate").textContent=upd;
   }
 
   function renderWarning(list){
@@ -964,8 +967,15 @@
   }
   function qfetch(path,params){
     apiCalls++;
-    return fetch(buildUrl(path,params),{method:"GET"}).then(function(res){
+    var ctrl=new AbortController();
+    var timer=setTimeout(function(){ ctrl.abort(); },15000);
+    return fetch(buildUrl(path,params),{method:"GET",signal:ctrl.signal}).then(function(res){
+      clearTimeout(timer);
       return res.json().catch(function(){ throw new Error("响应解析失败（HTTP "+res.status+"）"); });
+    }).catch(function(err){
+      clearTimeout(timer);
+      if(err&&err.name==="AbortError") throw new Error("请求超时（15 秒），请检查网络后重试");
+      throw err;
     }).then(function(data){
       if(data&&data.error){
         var e=data.error;
@@ -1015,11 +1025,11 @@
     var box=$("errorBox");
     box.innerHTML="<b>天气数据获取失败：</b>"+escapeHtml(msg)+'<br><button id="errRetry">重试</button>';
     box.classList.add("show");
-    var b=$("errRetry"); if(b) b.onclick=function(){loadReal();};
+    var b=$("errRetry"); if(b) b.onclick=function(){loadReal(true);};
   }
   function clearError(){ $("errorBox").classList.remove("show"); }
 
-  function loadReal(){
+  function loadReal(manual){
     if(!cfg.key||!cfg.location){
       clearError();
       state.dailyCache={};
@@ -1054,7 +1064,9 @@
     Promise.allSettled(tasks).then(function(rs){
       var nowR=rs[0],hourR=rs[1],warnR=rs[2],dayR=rs[3];
       if(nowR.status==="fulfilled"){
+        lastRefreshAt=new Date();
         renderCurrent(nowR.value.now||{},nowR.value.updateTime);
+        if(manual) toast("已刷新 "+fmtTime(lastRefreshAt));
       }else{
         showError(nowR.reason&&nowR.reason.message?nowR.reason.message:"实时天气请求失败");
       }
@@ -1214,8 +1226,12 @@
   $("searchInput").addEventListener("input",onSearchInput);
 
   $("refreshBtn").addEventListener("click",function(){
-    if(cfg.key&&cfg.location){ loadReal(); }
-    else { renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||7)); toast("当前为示例数据"); }
+    if(cfg.key&&cfg.location){ loadReal(true); }
+    else {
+      renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||7));
+      toast("请先在设置中填写 API Key 和城市");
+      openCfg();
+    }
   });
 
   Array.prototype.forEach.call(document.querySelectorAll("#demoSwitch .seg button"),function(btn){
