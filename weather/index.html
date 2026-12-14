@@ -120,6 +120,12 @@
   .meta-item .m-label{font-size:10.5px;color:var(--text-faint);}
   .meta-item .m-val{font-size:12.5px;font-weight:600;color:#2b3d59;white-space:nowrap;}
 
+  /* 并入当前卡的预警 */
+  .hero-warn{margin-top:11px;padding-top:9px;border-top:1px solid #e6eef9;}
+  .hero-warn .hh-head{margin-bottom:7px;}
+  .hero-warn .warn-card{box-shadow:0 4px 12px rgba(46,92,158,.07);}
+  .hero-warn .warn-ok{padding:11px 13px;}
+
   /* 并入当前卡的 24 小时 */
   .hero-hourly{margin-top:11px;padding-top:9px;border-top:1px solid #e6eef9;}
   .hh-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;}
@@ -215,6 +221,7 @@
   .fc-temp .bar i{position:absolute;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,#7dd3fc,#fbbf24);}
   .fc-temp .hi{font-size:14.5px;font-weight:700;color:#1d2c45;}
   .fc-foot{padding:7px 2px 9px;font-size:10.5px;color:var(--text-faint);text-align:right;}
+  .fc-foot:empty{display:none;}
 
   /* 设置弹层内的使用统计 */
   .usage-card{margin-top:14px;background:#fff;border:1px solid #e8eff9;border-radius:14px;padding:11px 14px;}
@@ -323,6 +330,8 @@
     .hero-icon{font-size:40px;}
     .hero-meta{margin-top:8px;padding-top:7px;}
     .hero-hourly{margin-top:8px;padding-top:7px;}
+    .hero-warn{margin-top:8px;padding-top:7px;}
+    .hero-warn .hh-head{margin-bottom:5px;}
     .hh-head{margin-bottom:2px;}
     .h-time{height:15px;line-height:15px;font-size:10px;}
     .h-icon{height:20px;line-height:20px;font-size:16px;}
@@ -363,11 +372,6 @@
       </div>
     </header>
 
-    <div class="notice" id="demoNotice">
-      <span class="txt">当前为<b>示例数据</b>，配置专属 API Host、Key 与城市后获取实时天气。</span>
-      <button id="noticeConfig">去配置</button>
-    </div>
-
     <div class="demo-switch" id="demoSwitch">
       <span>预览预警：</span>
       <div class="seg">
@@ -396,6 +400,15 @@
         <div class="meta-item"><span class="m-label">气压</span><span class="m-val" id="mPressure">--</span></div>
         <div class="meta-item"><span class="m-label">降水量</span><span class="m-val" id="mPrecip">--</span></div>
       </div>
+      <div class="hero-warn">
+        <div class="hh-head">
+          <span class="hh-title">天气预警</span>
+          <span class="hh-sub" id="warnUpdate"></span>
+        </div>
+        <div class="warn-list" id="warnList">
+          <div class="skeleton" style="height:72px;"></div>
+        </div>
+      </div>
       <div class="hero-hourly">
         <div class="hh-head">
           <span class="hh-title">24 小时预报</span>
@@ -408,15 +421,6 @@
         </div>
       </div>
     </section>
-
-    <!-- 天气预警 -->
-    <div class="section-head">
-      <span class="section-title">天气预警</span>
-      <span class="section-sub" id="warnUpdate"></span>
-    </div>
-    <div class="warn-list" id="warnList">
-      <div class="skeleton" style="height:92px;"></div>
-    </div>
 
     <!-- 多日预报 -->
     <div class="section-head">
@@ -914,7 +918,6 @@
     renderWarning(d.warning);
     renderHourly(d.hourly);
     renderForecast(d.daily);
-    $("demoNotice").classList.toggle("show",!!d.isMock);
     $("demoSwitch").classList.toggle("show",!!d.isMock);
     syncSeg();
   }
@@ -1187,7 +1190,6 @@
 
   /* ============ 事件 ============ */
   $("settingBtn").addEventListener("click",openCfg);
-  $("noticeConfig").addEventListener("click",openCfg);
   $("cancelCfg").addEventListener("click",closeSheets);
   $("mask").addEventListener("click",closeSheets);
   $("saveCfg").addEventListener("click",saveFromCfg);
