@@ -54,7 +54,7 @@
   .phone.theme-cloud{background:linear-gradient(180deg,#e9eff7 0%,#dfe8f3 45%,#d6e1ee 100%);}
 
   .content{position:relative;z-index:1;flex:1;min-height:0;display:flex;flex-direction:column;
-    padding:0 14px calc(8px + env(safe-area-inset-bottom));overflow:hidden;}
+    padding:0 14px calc(8px + env(safe-area-inset-bottom));overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;}
 
   /* ===== 顶部 ===== */
   header.topbar{
@@ -235,12 +235,10 @@
 
   /* ===== 预报 ===== */
   .forecast{
-    flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    flex:none;overflow:visible;
     border-radius:var(--radius-lg);padding:2px 14px;
     background:linear-gradient(150deg,#ffffff 0%,#eaf3ff 100%);
     border:1px solid #e2ecf9;box-shadow:var(--shadow);
-    scrollbar-width:thin;scrollbar-color:#cdddf2 transparent;
-    max-height:calc(var(--fc-row-h)*3 + 4px);
   }
   .fc-row{display:flex;align-items:center;gap:10px;height:var(--fc-row-h);padding:0 2px;border-bottom:1px solid #e6eef9;}
   .fc-row:last-child{border-bottom:none;}
@@ -458,11 +456,7 @@
 
     <!-- 多日预报 -->
     <div class="section-head">
-      <span class="section-title">多日预报</span>
-      <div class="seg" id="fcSeg">
-        <button data-d="3" class="on">3天</button>
-        <button data-d="7">7天</button>
-      </div>
+      <span class="section-title">7 天预报</span>
     </div>
     <div class="forecast" id="forecast">
       <div class="skeleton" style="height:34px;margin:5px 0;"></div>
@@ -515,7 +509,7 @@
       <input id="cfgLocation" type="text" placeholder="城市ID（如 101270801）或 经度,纬度" autocomplete="off">
       <button class="loc-btn" id="locateBtn" type="button">定位</button>
     </div>
-    <div class="hint">推荐使用「定位」或经纬度（如 106.63,30.47）：天气与预警都支持，新版预警仅支持经纬度。城市 ID 可查天气，但预警可能不可用。开通 GeoAPI 后可直接搜索城市名。</div>
+    <div class="hint">推荐点「定位」或直接填经纬度（如 106.63,30.47），天气与预警都支持；填城市 ID 时会自动解析坐标获取预警。若定位失败，请在浏览器「站点设置 → 位置」中允许，并开启手机系统定位。开通 GeoAPI 后可直接搜索城市名。</div>
   </div>
 
   <div class="field">
@@ -733,7 +727,7 @@
     return {
       now:{temp:26,feelsLike:28,text:"晴",icon:100,windDir:"东南风",windScale:"2",humidity:52,pressure:1008,precip:0,updateTime:iso(11,7)},
       hourly:mockHourly(),
-      daily:mockDaily(days||3),
+      daily:mockDaily(days||7),
       warning:warnMode==="warn"?[{
         title:"广安市气象台发布暴雨橙色预警信号",
         sender:"广安市气象台",
@@ -748,7 +742,7 @@
   }
 
   /* ============ 渲染 ============ */
-  var state={warnMode:"warn",forecastDays:"3",dailyCache:{}};
+  var state={warnMode:"warn",forecastDays:"7",dailyCache:{}};
   var apiCalls=0;
 
   function renderCurrent(n,updateTime){
@@ -813,27 +807,39 @@
       level:(a.color&&a.color.code)||a.severity||""
     };
   }
+  function fetchAlertByLatLon(lat,lon){
+    var url=new URL(normalizeHost(cfg.host)+"/weatheralert/v1/current/"+lat.toFixed(2)+"/"+lon.toFixed(2));
+    url.searchParams.set("key",cfg.key);
+    url.searchParams.set("lang","zh");
+    url.searchParams.set("localTime","true");
+    apiCalls++;
+    return fetch(url).then(function(r){return r.json();}).then(function(d){
+      if(d&&d.error){
+        var e=d.error;
+        throw new Error(e.detail||e.title||("预警接口 HTTP "+e.status));
+      }
+      return {warning:(d.alerts||[]).map(normalizeAlert),unsupported:false};
+    });
+  }
   function fetchWarning(loc){
     if(isLonLat(loc)){
       var parts=loc.split(",");
-      var lon=parseFloat(parts[0]),lat=parseFloat(parts[1]);
-      var url=new URL(normalizeHost(cfg.host)+"/weatheralert/v1/current/"+lat.toFixed(2)+"/"+lon.toFixed(2));
-      url.searchParams.set("key",cfg.key);
-      url.searchParams.set("lang","zh");
-      url.searchParams.set("localTime","true");
-      apiCalls++;
-      return fetch(url).then(function(r){return r.json();}).then(function(d){
-        if(d&&d.error){
-          var e=d.error;
-          throw new Error(e.detail||e.title||("预警接口 HTTP "+e.status));
-        }
-        return {warning:(d.alerts||[]).map(normalizeAlert),unsupported:false};
-      });
+      return fetchAlertByLatLon(parseFloat(parts[1]),parseFloat(parts[0]));
     }
-    return qfetch("/v7/warning/now",{location:loc}).then(function(d){
-      return {warning:d.warning||[],unsupported:false};
+    // 城市ID/城市名：新版预警仅支持经纬度，先经 GeoAPI 解析坐标
+    return geoLookup(loc).then(function(g){
+      var c=(g.location&&g.location[0])||null;
+      if(c&&c.lat&&c.lon){
+        return fetchAlertByLatLon(parseFloat(c.lat),parseFloat(c.lon));
+      }
+      throw new Error("无法解析城市坐标");
     }).catch(function(){
-      return {warning:[],unsupported:true};
+      // 兜底：旧版预警（多数账号已停用）
+      return qfetch("/v7/warning/now",{location:loc}).then(function(d){
+        return {warning:d.warning||[],unsupported:false};
+      }).catch(function(){
+        return {warning:[],unsupported:true};
+      });
     });
   }
 
@@ -927,13 +933,6 @@
     renderHourly(d.hourly);
     renderForecast(d.daily);
     $("demoSwitch").classList.toggle("show",!!d.isMock);
-    syncSeg();
-  }
-
-  function syncSeg(){
-    Array.prototype.forEach.call($("fcSeg").querySelectorAll("button"),function(b){
-      b.classList.toggle("on",b.getAttribute("data-d")===state.forecastDays);
-    });
   }
 
   /* ============ 接口 ============ */
@@ -1024,7 +1023,7 @@
     if(!cfg.key||!cfg.location){
       clearError();
       state.dailyCache={};
-      renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||3));
+      renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||7));
       $("uCalls").textContent="0 次（示例）";
       return;
     }
@@ -1040,7 +1039,6 @@
         return qfetch("/v7/weather/3d",{location:cfg.location}).then(function(d){
           state.dailyCache["3"]=d.daily||[];
           state.forecastDays="3";
-          syncSeg();
           toast("当前套餐可能不支持 7 天预报，已显示 3 天");
           return d;
         });
@@ -1122,12 +1120,16 @@
     loadReal();
   }
   function locate(){
-    if(!navigator.geolocation){ toast("当前浏览器不支持定位"); return; }
+    if(!navigator.geolocation){ toast("当前浏览器不支持定位，可手动填写城市ID或经纬度"); return; }
     toast("正在获取定位…");
     navigator.geolocation.getCurrentPosition(function(pos){
       $("cfgLocation").value=pos.coords.longitude.toFixed(2)+","+pos.coords.latitude.toFixed(2);
       toast("定位成功，已填入经纬度");
-    },function(){ toast("定位失败，请检查定位权限"); },{enableHighAccuracy:false,timeout:10000});
+    },function(err){
+      if(err&&err.code===1){ toast("定位权限被拒绝：请在浏览器站点设置中允许位置访问"); }
+      else if(err&&err.code===3){ toast("定位超时，可手动填写经纬度"); }
+      else { toast("暂时无法定位，请检查系统定位/GPS"); }
+    },{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
   }
 
   /* ============ 城市搜索 ============ */
@@ -1213,7 +1215,7 @@
 
   $("refreshBtn").addEventListener("click",function(){
     if(cfg.key&&cfg.location){ loadReal(); }
-    else { renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||3)); toast("当前为示例数据"); }
+    else { renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||7)); toast("当前为示例数据"); }
   });
 
   Array.prototype.forEach.call(document.querySelectorAll("#demoSwitch .seg button"),function(btn){
@@ -1221,25 +1223,7 @@
       Array.prototype.forEach.call(btn.parentNode.children,function(b){b.classList.remove("on");});
       btn.classList.add("on");
       state.warnMode=btn.getAttribute("data-w");
-      if(!(cfg.key&&cfg.location)) renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||3));
-    });
-  });
-
-  Array.prototype.forEach.call($("fcSeg").querySelectorAll("button"),function(btn){
-    btn.addEventListener("click",function(){
-      var d=btn.getAttribute("data-d");
-      if(d===state.forecastDays) return;
-      state.forecastDays=d;
-      syncSeg();
-      if(cfg.key&&cfg.location){
-        if(state.dailyCache[d]){ renderForecast(state.dailyCache[d]); }
-        else {
-          $("forecast").innerHTML='<div class="skeleton" style="height:60px;margin:12px 0;"></div>';
-          loadReal();
-        }
-      }else{
-        renderForecast(mockDaily(parseInt(d,10)));
-      }
+      if(!(cfg.key&&cfg.location)) renderAll(mockData(state.warnMode,parseInt(state.forecastDays,10)||7));
     });
   });
 
@@ -1252,7 +1236,7 @@
   /* 首次加载 */
   recordVisit();
   if(cfg.key&&cfg.location){ loadReal(); }
-  else { renderAll(mockData("warn",3)); }
+  else { renderAll(mockData("warn",7)); }
 })();
 </script>
 </body>
