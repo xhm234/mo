@@ -20,6 +20,7 @@
     --warn-yellow:#eab308;
     --warn-orange:#f97316;
     --warn-red:#ef4444;
+    --fc-row-h:46px;
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   html,body{height:100%;}
@@ -125,18 +126,18 @@
   /* 温度与图标之间的预警入口 */
   .warn-pill{
     min-width:0;align-self:center;justify-self:stretch;
-    display:flex;align-items:center;gap:6px;
-    padding:7px 10px;border-radius:999px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    padding:8px 11px;border-radius:999px;cursor:pointer;
     border:1px solid rgba(249,115,22,.32);
     background:linear-gradient(135deg,rgba(249,115,22,.14),rgba(249,115,22,.05));
-    color:#9a3412;font-size:11.5px;font-weight:700;line-height:1.3;
+    color:#9a3412;font-size:11.5px;font-weight:700;line-height:1;
     transition:transform .15s;
   }
   .warn-pill.is-empty{visibility:hidden;pointer-events:none;}
   .warn-pill:active{transform:scale(.97);}
-  .warn-pill .wp-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;}
-  .warn-pill .wp-text{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .warn-pill svg{width:13px;height:13px;flex:none;transition:transform .3s;}
+  .warn-pill .wp-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;display:block;}
+  .warn-pill .wp-text{flex:1;min-width:0;height:14px;margin:0;display:flex;align-items:center;line-height:1;font-size:11.5px;color:inherit;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .warn-pill svg{width:13px;height:13px;flex:none;display:block;transition:transform .3s;}
   .warn-pill.open svg{transform:rotate(180deg);}
   .warn-pill.lv-blue{color:#1d4ed8;border-color:rgba(59,130,246,.32);background:linear-gradient(135deg,rgba(59,130,246,.14),rgba(59,130,246,.05));}
   .warn-pill.lv-yellow{color:#854d0e;border-color:rgba(234,179,8,.42);background:linear-gradient(135deg,rgba(234,179,8,.2),rgba(234,179,8,.06));}
@@ -234,15 +235,14 @@
 
   /* ===== 预报 ===== */
   .forecast{
-    flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
-    display:flex;flex-direction:column;
+    flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
     border-radius:var(--radius-lg);padding:2px 14px;
-    background:#fff;border:1px solid #e8eff9;box-shadow:var(--shadow);
+    background:linear-gradient(150deg,#ffffff 0%,#eaf3ff 100%);
+    border:1px solid #e2ecf9;box-shadow:var(--shadow);
     scrollbar-width:thin;scrollbar-color:#cdddf2 transparent;
+    max-height:calc(var(--fc-row-h)*3 + 4px);
   }
-  .forecast > *:first-child{margin-top:auto;}
-  .forecast > *:last-child{margin-bottom:auto;}
-  .fc-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #f0f5fb;}
+  .fc-row{display:flex;align-items:center;gap:10px;height:var(--fc-row-h);padding:0 2px;border-bottom:1px solid #e6eef9;}
   .fc-row:last-child{border-bottom:none;}
   .fc-date{width:48px;flex:none;display:flex;flex-direction:column;gap:1px;}
   .fc-date .d1{font-size:13.5px;font-weight:700;color:#1d2c45;}
@@ -266,7 +266,7 @@
   .usage-row .u-label{color:var(--text-dim);}
   .usage-row .u-val{font-weight:700;color:#1d2c45;font-variant-numeric:tabular-nums;}
   .usage-tip{margin-top:7px;padding-top:8px;border-top:1px dashed #e6eef9;font-size:10.5px;line-height:1.6;color:var(--text-faint);}
-  footer{flex:none;margin-top:7px;text-align:center;font-size:10px;line-height:1.45;color:#9aa8bd;}
+  footer{flex:none;margin-top:10px;text-align:center;font-size:10px;line-height:1.45;color:#9aa8bd;}
   #warnUpdate:not(:empty)::after{content:" · ";}
 
   /* ===== 骨架 ===== */
@@ -378,7 +378,7 @@
     .warn-main{padding:9px 12px 8px;}
     .warn-time{margin-top:4px;}
     .warn-toggle{padding:5px 0 7px;}
-    .fc-row{padding:7px 2px;}
+    :root{--fc-row-h:42px;}
     .h-curve-row{display:none;}
     footer{display:none;}
   }
@@ -465,9 +465,9 @@
       </div>
     </div>
     <div class="forecast" id="forecast">
-      <div class="skeleton" style="height:60px;margin:12px 0;"></div>
-      <div class="skeleton" style="height:60px;margin:12px 0;"></div>
-      <div class="skeleton" style="height:60px;margin:12px 0;"></div>
+      <div class="skeleton" style="height:34px;margin:5px 0;"></div>
+      <div class="skeleton" style="height:34px;margin:5px 0;"></div>
+      <div class="skeleton" style="height:34px;margin:5px 0;"></div>
     </div>
 
     <footer><span id="warnUpdate"></span><span>数据来源：和风天气 QWeather · 预警以气象部门官方发布为准</span></footer>
