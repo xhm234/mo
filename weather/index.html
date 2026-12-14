@@ -279,7 +279,10 @@
   }
   .error-box.show{display:block;}
   .error-box b{color:#991b1b;}
+  .error-box .err-raw{margin-top:6px;font-size:10.5px;opacity:.72;word-break:break-all;}
+  .error-box .err-actions{display:flex;gap:8px;flex-wrap:wrap;}
   .error-box button{margin-top:8px;border:none;background:#dc2626;color:#fff;font-size:12px;font-weight:600;padding:6px 14px;border-radius:999px;cursor:pointer;}
+  .error-box button.ghost{background:#fff;color:#b91c1c;border:1px solid #fca5a5;}
 
   /* ===== 底部弹层 ===== */
   .mask{
@@ -495,12 +498,13 @@
   <div class="field">
     <label>API Host <span class="req">*</span></label>
     <input id="cfgHost" type="text" placeholder="控制台 → 设置 中的专属域名，如 xxx.xy.qweatherapi.com" autocomplete="off">
-    <div class="hint">新凭据必须使用专属 Host；旧的 devapi / geoapi 公共域名已逐步停用。</div>
+    <div class="hint">填控制台「设置」里的专属域名，例如 p65xmgyg5r.re.qweatherapi.com；不要带 https://、末尾斜杠或空格。旧的 devapi / geoapi 公共域名已停用。</div>
   </div>
 
   <div class="field">
     <label>API Key <span class="req">*</span></label>
     <input id="cfgKey" type="password" placeholder="凭据详情中的 API KEY" autocomplete="off">
+    <div class="hint">粘贴和风控制台 tq2 凭据的 32 位 API Key；不要填 GitHub Token，粘贴后检查首尾没有空格或换行。</div>
   </div>
 
   <div class="field">
@@ -1023,9 +1027,18 @@
   function setLoading(on){ $("refreshBtn").classList.toggle("spinning",on); }
   function showError(msg){
     var box=$("errorBox");
-    box.innerHTML="<b>天气数据获取失败：</b>"+escapeHtml(msg)+'<br><button id="errRetry">重试</button>';
+    var auth=/authentication|invalid key|unauthorized|401|403|security|host/i.test(msg||"");
+    var lead;
+    if(auth){
+      lead="<b>API Key 或 Host 认证失败。</b>请点「修改设置」核对：① Key 是和风控制台 tq2 凭据的 32 位 API Key，不是 GitHub Token；② Host 为 p65xmgyg5r.re.qweatherapi.com，不带 https://、末尾斜杠或空格。"
+        +'<div class="err-raw">'+escapeHtml(msg||"")+'</div>';
+    }else{
+      lead="<b>天气数据获取失败：</b>"+escapeHtml(msg||"");
+    }
+    box.innerHTML=lead+'<div class="err-actions"><button id="errRetry">重试</button><button id="errCfg" class="ghost">修改设置</button></div>';
     box.classList.add("show");
     var b=$("errRetry"); if(b) b.onclick=function(){loadReal(true);};
+    var c=$("errCfg"); if(c) c.onclick=function(){openCfg();};
   }
   function clearError(){ $("errorBox").classList.remove("show"); }
 
@@ -1038,6 +1051,7 @@
       return;
     }
     setLoading(true); clearError(); apiCalls=0;
+    $("demoSwitch").classList.remove("show");
     var days=state.forecastDays;
 
     var dailyP=qfetch("/v7/weather/"+days+"d",{location:cfg.location}).then(function(d){
