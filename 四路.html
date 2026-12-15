@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-13 21:40 撤回缩放';
+const APP_BUILD = '2026-12-16 10:20 更多菜单';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3092,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v69 撤回缩放';
+      t.textContent = '344553 + v70 更多菜单';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8580,7 +8580,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v69 撤回缩放</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v70 更多菜单</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8594,7 +8594,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v69 撤回缩放';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v70 更多菜单';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8969,6 +8969,25 @@ if ('serviceWorker' in navigator) {
   background:#d9bcff;box-shadow:0 0 6px #b06bff88}
 #plLayer.drawer #plTop,#plLayer.drawer #plBottom,#plLayer.drawer #plCenter{opacity:0;pointer-events:none}
 #plLayer.idle #plTop,#plLayer.idle #plBottom,#plLayer.idle #plCenter{opacity:0;pointer-events:none}
+/* 「更多」菜单：给不支持手势的低版本安卓留一条纯点击路径 */
+#plMore{display:flex;align-items:center;justify-content:center;height:30px;min-width:42px;padding:0 10px}
+#plMore i{display:block;width:4px;height:4px;border-radius:50%;background:currentColor;margin:0 1.7px}
+#plMore.on{background:#b06bff;color:#fff}
+#plMenu{position:absolute;z-index:61;right:10px;top:calc(env(safe-area-inset-top,0px) + 60px);
+  min-width:190px;background:#0c0c0ff5;border:1px solid #ffffff24;border-radius:12px;
+  padding:6px;display:none;box-shadow:0 14px 34px #000000a8}
+#plMenu.open{display:block}
+#plMenu button{display:block;width:100%;text-align:left;border:0;border-radius:8px;
+  background:transparent;color:#eef0f4;font:600 13px/1 -apple-system,sans-serif;
+  padding:11px 12px;margin:0;transform:none}
+#plMenu button:active{background:#ffffff2b;transform:none}
+#plMenu .pl-mrow{display:flex;align-items:center;padding:3px 3px 3px 12px}
+#plMenu .pl-mrow span{flex:1;color:#9fa3ad;font:600 12px/1 -apple-system,sans-serif}
+#plMenu .pl-mrow b{color:#eef0f4;font:600 12px/1 -apple-system,sans-serif;margin-right:6px;min-width:34px;text-align:right}
+#plMenu .pl-mrow button{width:34px;text-align:center;padding:9px 0;margin:0 2px;background:#ffffff1a}
+#plMenu .pl-mrow button:active{background:#b06bff}
+#plMenu .pl-sep{height:1px;background:#ffffff1f;margin:6px 8px}
+#plLayer.idle #plMenu{display:none}
 #plScrim{position:absolute;z-index:1;inset:0;background:#000000a6;opacity:0;pointer-events:none;transition:opacity .22s ease}
 #plLayer.drawer #plScrim{opacity:1;pointer-events:auto}
 #plDrawer{position:absolute;z-index:50;top:0;right:0;bottom:0;pointer-events:auto;width:79%;max-width:340px;background:#0c0c0ff7;
@@ -9017,7 +9036,18 @@ if ('serviceWorker' in navigator) {
   <div id="plTop">
     <button id="plClose">关闭</button>
     <div class="t" id="plTitle">播放列表</div>
-    <button id="plRefresh">刷新</button>
+    <button id="plMore" title="更多"><i></i><i></i><i></i></button>
+  </div>
+  <div id="plMenu">
+    <button data-act="refresh">刷新当前</button>
+    <button data-act="add">添加文件</button>
+    <button data-act="drawer">打开列表</button>
+    <div class="pl-sep"></div>
+    <button data-act="prev">上一条</button>
+    <button data-act="next">下一条</button>
+    <div class="pl-sep"></div>
+    <div class="pl-mrow"><span>亮度</span><b id="plMdim">100%</b><button data-act="dimdown">−</button><button data-act="dimup">＋</button></div>
+    <div class="pl-mrow"><span>速度</span><b id="plMspd">1×</b><button data-act="spddown">−</button><button data-act="spdup">＋</button></div>
   </div>
   <div id="plCenter">
     <button id="plPrevC">⏮</button>
@@ -9117,6 +9147,7 @@ if ('serviceWorker' in navigator) {
     layer.classList.remove('idle');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(function(){
+      if (menuOpen) { showCtrl(); return; }
       if (dragging || seeking) { showCtrl(); return; }
       layer.classList.add('idle');
     }, 3000);
@@ -9220,7 +9251,7 @@ if ('serviceWorker' in navigator) {
 
   function addFiles(files){
     [].forEach.call(files || [], function(f){
-      if (!/^video\//.test(f.type) && !/\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)) return;
+      if (!/^(video|audio)\//.test(f.type) && !/\.(mp4|m4v|mov|webm|mkv|mp3|m4a|aac|wav|flac)$/i.test(f.name)) return;
       queue.push({ name: f.name, url: URL.createObjectURL(f), dur: 0 });
     });
     renderList();
@@ -9250,7 +9281,7 @@ if ('serviceWorker' in navigator) {
   function pick(){
     var inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = 'video/*';
+    inp.accept = 'video/*,audio/*';
     inp.multiple = true;
     inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(inp);
@@ -9337,7 +9368,20 @@ if ('serviceWorker' in navigator) {
     el.__t = setTimeout(function(){ el.classList.remove('on'); }, 1200);
   }
 
+  /* 旧内核没有 pointer 事件时，点画面叫不出控件 = 完全没法操作，这里用 click 兜底 */
+  layer.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('button') || t.closest('#plSeek') || t.closest('#plTop') ||
+        t.closest('#plBottom') || t.closest('#plDrawer') || t.closest('#plMenu')) return;
+    showCtrl();
+  });
+
   layer.addEventListener('pointerdown', function(e){
+    if (menuOpen){
+      var mt = e.target;
+      if (!(mt && mt.closest && (mt.closest('#plMenu') || mt.closest('#plMore')))) closeMenu();
+    }
     if (e.target.closest('button') || e.target.closest('#plSeek') ||
         e.target.closest('#plBottom') || e.target.closest('#plTop')) { g.active = false; return; }
     if (e.target.closest('#plDrawer')){
@@ -9438,9 +9482,72 @@ if ('serviceWorker' in navigator) {
     else btnPlay.textContent = '▶';
   });
 
+  /* ---------- 「更多」菜单 ----------
+     低版本安卓 / 旧 WebView 上 pointer 手势可能整个失效（划不动、切不了、拉不出抽屉），
+     这里把所有靠手势的功能都做成可点的入口，保证能用按钮走完全部操作。 */
+  var menuEl = document.getElementById('plMenu');
+  var menuBtn = document.getElementById('plMore');
+  var menuOpen = false;
+  function menuSpd(){
+    var el = document.getElementById('plMspd');
+    if (el) el.textContent = fmtSpeed(speedNow);
+  }
+  function closeMenu(){
+    menuOpen = false;
+    try { menuEl.classList.remove('open'); menuBtn.classList.remove('on'); } catch (e) {}
+  }
+  function openMenu(){
+    if (!open) return;
+    menuOpen = true;
+    try { menuEl.classList.add('open'); menuBtn.classList.add('on'); } catch (e) {}
+    clearTimeout(idleTimer);
+    layer.classList.remove('idle');
+    menuSpd(); menuDim();
+  }
+  function toggleMenu(){ if (menuOpen) closeMenu(); else openMenu(); }
+  function menuDim(){
+    var el = document.getElementById('plMdim');
+    if (el) el.textContent = Math.round((1 - dimLevel / 0.82) * 100) + '%';
+  }
+  function setDim(d){
+    dimLevel = Math.max(0, Math.min(0.82, d));
+    try { dimEl.style.opacity = dimLevel.toFixed(3); } catch (e) {}
+    showBar('dim', 1 - dimLevel / 0.82);
+    hudShow('画面亮度 ' + Math.round((1 - dimLevel / 0.82) * 100) + '%');
+  }
+  function menuAct(act){
+    if (act === 'refresh'){ refresh(); }
+    else if (act === 'add'){ try { pick(); } catch (e) {} }
+    else if (act === 'drawer'){ closeMenu(); openDrawer(); return; }
+    else if (act === 'prev'){ playAt(cur - 1); }
+    else if (act === 'next'){ playAt(cur + 1); }
+    else if (act === 'dimdown'){ setDim(dimLevel + 0.12); menuDim(); return; }
+    else if (act === 'dimup'){ setDim(dimLevel - 0.12); menuDim(); return; }
+    else if (act === 'spddown'){ applySpeed(speedNow - 0.25); menuSpd(); return; }
+    else if (act === 'spdup'){ applySpeed(speedNow + 0.25); menuSpd(); return; }
+    closeMenu();
+    showCtrl();
+  }
+  menuBtn.addEventListener('click', function(e){
+    try { e.preventDefault(); e.stopPropagation(); } catch (x) {}
+    toggleMenu();
+  });
+  menuEl.addEventListener('click', function(e){
+    var t = e.target;
+    var b = (t && t.closest) ? t.closest('button') : null;
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    if (act) menuAct(act);
+  });
+  document.addEventListener('click', function(e){
+    if (!menuOpen) return;
+    var t = e.target;
+    if (t && t.closest && (t.closest('#plMenu') || t.closest('#plMore'))) return;
+    closeMenu();
+  });
+
   /* ---------- 按钮 ---------- */
   document.getElementById('plClose').addEventListener('click', function(){ close(); });
-  document.getElementById('plRefresh').addEventListener('click', refresh);
   btnPlay.addEventListener('click', togglePlay);
   document.getElementById('plPrevC').addEventListener('click', function(){ playAt(cur - 1); });
   document.getElementById('plNextC').addEventListener('click', function(){ playAt(cur + 1); });
@@ -9581,6 +9688,7 @@ if ('serviceWorker' in navigator) {
     if (open) return;
     open = true;
     layer.classList.add('show');
+    try { closeMenu(); } catch (e) {}
     stopOthers();
     renderList();
     if (cur >= 0 && queue[cur] && video.getAttribute('src')){
@@ -9593,7 +9701,7 @@ if ('serviceWorker' in navigator) {
   function close(){
     if (!open) return;
     open = false;
-    layer.classList.remove('show');
+    try { closeMenu(); } catch (e) {}
     layer.classList.remove('drawer');
     drawerOpen = false;
     clearTimeout(idleTimer);
@@ -9603,7 +9711,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v69';
+  window.__PL_VER = 'v70';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
