@@ -524,7 +524,7 @@
       <input id="cfgLocation" type="text" placeholder="城市ID（如 101270801）或 经度,纬度" autocomplete="off">
       <button class="loc-btn" id="locateBtn" type="button">定位</button>
     </div>
-    <div class="hint">推荐点「定位」或直接填经纬度（如 106.63,30.47），天气与预警都支持；填城市 ID 时会自动解析坐标获取预警。若定位失败，请在浏览器「站点设置 → 位置」中允许，并开启手机系统定位。开通 GeoAPI 后可直接搜索城市名。</div>
+    <div class="hint">可填城市名（如 广安）、城市 ID（101270801）或经纬度（经度,纬度，如 106.63,30.47）；城市名会自动转换，经纬度顺序填反也会自动纠正。点「定位」可自动填入。若定位失败，请在浏览器站点设置中允许位置访问并开启系统定位。</div>
   </div>
 
   <div class="field">
@@ -812,6 +812,34 @@
   function isLonLat(loc){
     return /^\s*\d{1,3}(\.\d+)?\s*,\s*\d{1,3}(\.\d+)?\s*$/.test(loc||"");
   }
+  /* 清洗用户输入的位置：去空白/引号/中文逗号/前缀，自动纠正经纬度顺序 */
+  function normalizeLocationInput(raw){
+    var s=(raw||"").replace(/[\s\u200b-\u200f\u202a-\u202e\ufeff]/g,"").replace(/^["'`]+|["'`]+$/g,"");
+    s=s.replace(/[，；;]/g,",").replace(/^location=/i,"");
+    var m=s.match(/^(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/);
+    if(m){
+      var a=m[1],b=m[2],fa=parseFloat(a),fb=parseFloat(b),lon=a,lat=b,swapped=false;
+      if(Math.abs(fa)>90&&Math.abs(fb)<=90){ lon=a;lat=b; }
+      else if(Math.abs(fb)>90&&Math.abs(fa)<=90){ lon=b;lat=a;swapped=true; }
+      return {kind:"ll",value:lon+","+lat,lon:parseFloat(lon),lat:parseFloat(lat),swapped:swapped};
+    }
+    if(/^\d{5,12}$/.test(s)) return {kind:"id",value:s};
+    if(s) return {kind:"name",value:s};
+    return {kind:"empty",value:""};
+  }
+  /* 城市名经 GeoAPI 转成 ID/坐标；经纬度直接返回 */
+  function resolveLocation(raw){
+    var n=normalizeLocationInput(raw);
+    if(n.kind==="name"){
+      return geoLookup(n.value).then(function(g){
+        var c=(g.location&&g.location[0])||null;
+        if(!c) throw new Error("未找到城市「"+n.value+"」，请改用城市ID（如 101270801）或经纬度（经度,纬度）");
+        var loc=c.id||((c.lon||"")+","+(c.lat||""));
+        return {loc:loc,label:(c.name||n.value)+(c.id?("（"+c.id+"）"):""),lat:c.lat?parseFloat(c.lat):null,lon:c.lon?parseFloat(c.lon):null};
+      });
+    }
+    return Promise.resolve({loc:n.value,label:n.value,lat:n.lat||null,lon:n.lon||null,swapped:!!n.swapped});
+  }
   function normalizeAlert(a){
     var text=a.description||"";
     if(a.instruction) text+=(text?"\n\n":"")+"防御指南：\n"+a.instruction;
@@ -988,7 +1016,9 @@
     var host=normalizeHost($("cfgHost").value);
     var rawKey=$("cfgKey").value||"";
     var key=cleanKey(rawKey);
-    var loc=($("cfgLocation").value||"").trim()||"101270801";
+    var rawLoc=($("cfgLocation").value||"").trim();
+    var ln0=normalizeLocationInput(rawLoc);
+    var loc=(ln0.kind==="id"||ln0.kind==="ll")?ln0.value:"101270801";
     var out=$("testResult");
     if(!host||!key){ out.className="test-result fail"; out.textContent="请先填写 Host 和 Key"; return; }
     var junk=/[\s\u200b-\u200f\u202a-\u202e\ufeff]/.test(rawKey)||/^["'`]|["'`]$/.test(rawKey);
@@ -1002,13 +1032,14 @@
         if(r.ok&&String(d.code)==="200"){
           var n=d.now||{};
           out.className="test-result ok";
-          out.textContent="✓ 连接成功：Key 有效（"+key.length+"位 "+maskKey(key)+"），当前 "+(n.text||"")+(n.temp!=null?(" "+n.temp+"°"):"")+(junk?"；已自动清除复制带入的空格/换行/引号":"");
+          out.textContent="✓ 连接成功：Key 有效（"+key.length+"位 "+maskKey(key)+"），位置 "+loc+"，当前 "+(n.text||"")+(n.temp!=null?(" "+n.temp+"°"):"")+(junk?"；已自动清除复制带入的空格/换行/引号":"");
         }else{
           var e=d.error||{};
           var msg=e.detail||e.title||("HTTP "+r.status+" / code "+d.code);
           var hint="";
           if(/authentication|unauthorized|401/i.test(msg)) hint="；多为 Key 复制有误、含不可见字符，或复制成了凭据 ID / GitHub Token";
           else if(/security|403|host/i.test(msg)) hint="；多为 Host 不正确或该凭据未开通权限";
+          else if(/invalid parameter|400/i.test(msg)) hint="；多为位置格式不对，可直接填城市ID（如101270801）或经纬度（经度,纬度）";
           out.className="test-result fail";
           out.textContent="✗ "+msg+hint+"（Key "+key.length+"位 "+maskKey(key)+"）";
         }
@@ -1110,56 +1141,63 @@
     }
     setLoading(true); clearError(); apiCalls=0;
     $("demoSwitch").classList.remove("show");
-    var days=state.forecastDays;
+    resolveLocation(cfg.location).then(function(r){
+      var loc=r.loc;
+      if(loc&&loc!==cfg.location){ cfg.location=loc; saveCfg(cfg); }
+      if(r.swapped){ toast("已按「经度,纬度」自动调整顺序"); }
+      var days=state.forecastDays;
 
-    var dailyP=qfetch("/v7/weather/"+days+"d",{location:cfg.location}).then(function(d){
-      state.dailyCache[days]=d.daily||[];
-      return d;
-    });
-    if(days==="7"){
-      dailyP=dailyP.catch(function(){
-        return qfetch("/v7/weather/3d",{location:cfg.location}).then(function(d){
-          state.dailyCache["3"]=d.daily||[];
-          state.forecastDays="3";
-          toast("当前套餐可能不支持 7 天预报，已显示 3 天");
-          return d;
-        });
+      var dailyP=qfetch("/v7/weather/"+days+"d",{location:loc}).then(function(d){
+        state.dailyCache[days]=d.daily||[];
+        return d;
       });
-    }
+      if(days==="7"){
+        dailyP=dailyP.catch(function(){
+          return qfetch("/v7/weather/3d",{location:loc}).then(function(d){
+            state.dailyCache["3"]=d.daily||[];
+            state.forecastDays="3";
+            toast("当前套餐可能不支持 7 天预报，已显示 3 天");
+            return d;
+          });
+        });
+      }
 
-    var tasks=[
-      qfetch("/v7/weather/now",{location:cfg.location}),
-      qfetch("/v7/weather/24h",{location:cfg.location}),
-      fetchWarning(cfg.location),
-      dailyP
-    ];
-    Promise.allSettled(tasks).then(function(rs){
-      var nowR=rs[0],hourR=rs[1],warnR=rs[2],dayR=rs[3];
-      if(nowR.status==="fulfilled"){
-        lastRefreshAt=new Date();
-        renderCurrent(nowR.value.now||{},nowR.value.updateTime);
-        if(manual) toast("已刷新 "+fmtTime(lastRefreshAt));
-      }else{
-        showError(nowR.reason&&nowR.reason.message?nowR.reason.message:"实时天气请求失败");
-      }
-      if(hourR.status==="fulfilled"){
-        renderHourly(hourR.value.hourly||[]);
-      }else{
-        renderHourly([]);
-      }
-      if(warnR.status==="fulfilled"){
-        var wd=warnR.value||{};
-        if(wd.unsupported){ renderWarningUnsupported(); }
-        else { renderWarning(wd.warning||[]); }
-      }else{
-        renderWarning([]);
-      }
-      if(dayR.status==="fulfilled"){
-        renderForecast(dayR.value.daily||[]);
-      }else{
-        $("forecast").innerHTML='<div class="mini-fail" style="padding:22px 0;">预报数据获取失败：'+escapeHtml(dayR.reason&&dayR.reason.message?dayR.reason.message:"")+'</div>';
-      }
-      $("cityName").textContent=cfg.cityName||"当前位置";
+      var tasks=[
+        qfetch("/v7/weather/now",{location:loc}),
+        qfetch("/v7/weather/24h",{location:loc}),
+        fetchWarning(loc),
+        dailyP
+      ];
+      return Promise.allSettled(tasks).then(function(rs){
+        var nowR=rs[0],hourR=rs[1],warnR=rs[2],dayR=rs[3];
+        if(nowR.status==="fulfilled"){
+          lastRefreshAt=new Date();
+          renderCurrent(nowR.value.now||{},nowR.value.updateTime);
+          if(manual) toast("已刷新 "+fmtTime(lastRefreshAt));
+        }else{
+          showError(nowR.reason&&nowR.reason.message?nowR.reason.message:"实时天气请求失败");
+        }
+        if(hourR.status==="fulfilled"){
+          renderHourly(hourR.value.hourly||[]);
+        }else{
+          renderHourly([]);
+        }
+        if(warnR.status==="fulfilled"){
+          var wd=warnR.value||{};
+          if(wd.unsupported){ renderWarningUnsupported(); }
+          else { renderWarning(wd.warning||[]); }
+        }else{
+          renderWarning([]);
+        }
+        if(dayR.status==="fulfilled"){
+          renderForecast(dayR.value.daily||[]);
+        }else{
+          $("forecast").innerHTML='<div class="mini-fail" style="padding:22px 0;">预报数据获取失败：'+escapeHtml(dayR.reason&&dayR.reason.message?dayR.reason.message:"")+'</div>';
+        }
+        $("cityName").textContent=cfg.cityName||"当前位置";
+      });
+    }).catch(function(err){
+      showError(err&&err.message?err.message:"位置解析失败");
     }).finally(function(){
       setLoading(false);
       $("uCalls").textContent=apiCalls+" 次";
@@ -1201,7 +1239,9 @@
     cfg.key=key;
     $("cfgHost").value=host;
     $("cfgKey").value=key;
-    cfg.location=$("cfgLocation").value.trim();
+    var ln=normalizeLocationInput($("cfgLocation").value);
+    if(ln.kind==="id"||ln.kind==="ll"){ cfg.location=ln.value; $("cfgLocation").value=ln.value; }
+    else { cfg.location=$("cfgLocation").value.trim(); }
     cfg.cityName=$("cfgCityName").value.trim();
     saveCfg(cfg);
     closeSheets();
