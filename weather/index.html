@@ -305,6 +305,13 @@
   .field{margin-bottom:15px;}
   .field label{display:block;font-size:13px;font-weight:600;margin-bottom:7px;color:#33415c;}
   .field label .req{color:#ef4444;}
+  .test-row{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;}
+  .test-btn{flex:none;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;padding:6px 14px;border-radius:999px;cursor:pointer;}
+  .test-btn:active{background:#dbeafe;}
+  .test-result{flex:1;min-width:170px;font-size:11px;line-height:1.5;color:#64748b;word-break:break-all;}
+  .test-result.ok{color:#047857;}
+  .test-result.fail{color:#b91c1c;}
+  .test-result.pending{color:#b45309;}
   .field input{
     width:100%;padding:12px 14px;font-size:14px;color:#1f2a3d;
     border:1.5px solid #dde4ee;border-radius:13px;background:#fff;outline:none;
@@ -504,7 +511,11 @@
   <div class="field">
     <label>API Key <span class="req">*</span></label>
     <input id="cfgKey" type="password" placeholder="凭据详情中的 API KEY" autocomplete="off">
-    <div class="hint">粘贴和风控制台 tq2 凭据的 32 位 API Key；不要填 GitHub Token，粘贴后检查首尾没有空格或换行。</div>
+    <div class="hint">粘贴和风控制台 tq2 凭据的 32 位 API Key；不要填 GitHub Token。保存时会自动去除复制带入的空格、换行和引号。</div>
+    <div class="test-row">
+      <button type="button" class="test-btn" id="testConnBtn">测试连接</button>
+      <span class="test-result" id="testResult"></span>
+    </div>
   </div>
 
   <div class="field">
@@ -961,6 +972,53 @@
     if(h&&!/^https?:\/\//i.test(h)) h="https://"+h;
     return h;
   }
+  function cleanKey(raw){
+    var k=(raw||"").replace(/[\s\u200b-\u200f\u202a-\u202e\ufeff]/g,"").replace(/^["'`]+|["'`]+$/g,"");
+    if(k.length!==32){
+      var m=k.match(/[A-Fa-f0-9]{32}/);
+      if(m) k=m[0];
+    }
+    return k;
+  }
+  function maskKey(k){
+    if(!k) return "";
+    return k.length<=8?k[0]+"***":k.slice(0,4)+"****"+k.slice(-4);
+  }
+  function testConnection(){
+    var host=normalizeHost($("cfgHost").value);
+    var rawKey=$("cfgKey").value||"";
+    var key=cleanKey(rawKey);
+    var loc=($("cfgLocation").value||"").trim()||"101270801";
+    var out=$("testResult");
+    if(!host||!key){ out.className="test-result fail"; out.textContent="请先填写 Host 和 Key"; return; }
+    var junk=/[\s\u200b-\u200f\u202a-\u202e\ufeff]/.test(rawKey)||/^["'`]|["'`]$/.test(rawKey);
+    out.className="test-result pending"; out.textContent="正在测试…";
+    var ctrl=new AbortController();
+    var timer=setTimeout(function(){ctrl.abort();},12000);
+    var url=host+"/v7/weather/now?location="+encodeURIComponent(loc)+"&key="+encodeURIComponent(key)+"&lang=zh";
+    fetch(url,{signal:ctrl.signal}).then(function(r){
+      clearTimeout(timer);
+      return r.json().catch(function(){return {__http:r.status};}).then(function(d){
+        if(r.ok&&String(d.code)==="200"){
+          var n=d.now||{};
+          out.className="test-result ok";
+          out.textContent="✓ 连接成功：Key 有效（"+key.length+"位 "+maskKey(key)+"），当前 "+(n.text||"")+(n.temp!=null?(" "+n.temp+"°"):"")+(junk?"；已自动清除复制带入的空格/换行/引号":"");
+        }else{
+          var e=d.error||{};
+          var msg=e.detail||e.title||("HTTP "+r.status+" / code "+d.code);
+          var hint="";
+          if(/authentication|unauthorized|401/i.test(msg)) hint="；多为 Key 复制有误、含不可见字符，或复制成了凭据 ID / GitHub Token";
+          else if(/security|403|host/i.test(msg)) hint="；多为 Host 不正确或该凭据未开通权限";
+          out.className="test-result fail";
+          out.textContent="✗ "+msg+hint+"（Key "+key.length+"位 "+maskKey(key)+"）";
+        }
+      });
+    }).catch(function(err){
+      clearTimeout(timer);
+      out.className="test-result fail";
+      out.textContent="✗ 网络请求失败："+(err&&err.name==="AbortError"?"超时（12 秒）":(err.message||err))+"；请检查手机网络或 Host";
+    });
+  }
   function buildUrl(path,params){
     var url=new URL(normalizeHost(cfg.host)+path);
     url.searchParams.set("key",cfg.key);
@@ -1132,12 +1190,17 @@
     $("cfgKey").value=cfg.key||"";
     $("cfgLocation").value=cfg.location||"";
     $("cfgCityName").value=cfg.cityName||"";
+    var tr=$("testResult"); if(tr){ tr.className="test-result"; tr.textContent=""; }
     refreshUsage();
     openSheet("cfg");
   }
   function saveFromCfg(){
-    cfg.host=$("cfgHost").value.trim().replace(/^https?:\/\//,"").replace(/\/+$/,"");
-    cfg.key=$("cfgKey").value.trim();
+    var host=$("cfgHost").value.replace(/\s/g,"").replace(/^https?:\/\//,"").replace(/\/+$/,"");
+    var key=cleanKey($("cfgKey").value);
+    cfg.host=host;
+    cfg.key=key;
+    $("cfgHost").value=host;
+    $("cfgKey").value=key;
     cfg.location=$("cfgLocation").value.trim();
     cfg.cityName=$("cfgCityName").value.trim();
     saveCfg(cfg);
@@ -1235,6 +1298,7 @@
   $("mask").addEventListener("click",closeSheets);
   $("saveCfg").addEventListener("click",saveFromCfg);
   $("locateBtn").addEventListener("click",locate);
+  $("testConnBtn").addEventListener("click",testConnection);
   $("searchBtn").addEventListener("click",function(){ openSheet("search"); });
   $("locBtn").addEventListener("click",function(){ openSheet("search"); });
   $("searchInput").addEventListener("input",onSearchInput);
