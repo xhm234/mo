@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 10:20 更多菜单';
+const APP_BUILD = '2026-12-16 12:05 关闭修复';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3092,7 +3092,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v70 更多菜单';
+      t.textContent = '344553 + v71 关闭修复';
       t.style.background = '';
       t.style.color = '';
     }
@@ -3984,7 +3984,8 @@ function mkVoiceEl(){
   return v;
 }
 function voiceLoad(el, url, tag){
-  if (!url || el.dataset.url === url) return;
+  /* 同一地址且没报过错就跳过；报过错说明上次装源失败，必须允许重装，否则这一路永久哑音 */
+  if (!url || (el.dataset.url === url && !el.error)) return;
   if (el._hls){ try { el._hls.destroy(); } catch (e) {} el._hls = null; }
   try { el.pause(); } catch (e) {}
   el.removeAttribute('src');
@@ -4104,7 +4105,24 @@ setInterval(function(){
   if (document.hidden) return;
   /* 一路画面都没有了（全部删光）→ 声音必须跟着停，否则会剩一条音轨空响 */
   if (!(state.slots || []).some(function(x){ return x && x.media; })){ voiceKill('没有画面了'); return; }
-  if (!VX.length || vxLive < 0) return;
+  /* 自愈：列表播放模式给网格盖过「用户暂停」的标记，一旦播放列表层没在显示，
+     这个标记就必须清掉。否则网格会永久当作「用户暂停」，画面在跑声音永远出不来 */
+  if (state.userPaused && !document.getElementById('plLayer').classList.contains('show')){
+    state.userPaused = false;
+    try { vlg('userPaused 自愈（列表层已不在）'); } catch (e) {}
+  }
+  if (!VX.length || vxLive < 0){
+    /* 声音通道空着，但白框那一路明明在播：节流把声音接回来。
+       iOS 没有手势时会拒绝起播，那就等用户下次点屏幕（pointerdown 里还有一条恢复） */
+    var sv = state.soloSlot;
+    if (!document.querySelector('.slot.fs') && !inMmMode() && !state.globalMuted && !state.userPaused &&
+        sv && sv.media && !sv.media.paused && vxUrlOf(sv) &&
+        Date.now() - (window.__vxRetryAt || 0) > 4000){
+      window.__vxRetryAt = Date.now();
+      try { voicePlay(sv, false); vlg('VOICE 自动接回'); } catch (e) {}
+    }
+    return;
+  }
   var cur = VX[vxLive];
   if (!cur) return;
   var inFs = !!document.querySelector('.slot.fs');
@@ -8580,7 +8598,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v70 更多菜单</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v71 关闭修复</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8594,7 +8612,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v70 更多菜单';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v71 关闭修复';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9702,6 +9720,7 @@ if ('serviceWorker' in navigator) {
     if (!open) return;
     open = false;
     try { closeMenu(); } catch (e) {}
+    layer.classList.remove('show');
     layer.classList.remove('drawer');
     drawerOpen = false;
     clearTimeout(idleTimer);
@@ -9711,7 +9730,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v70';
+  window.__PL_VER = 'v71';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
