@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 21:50 断点续拉';
+const APP_BUILD = '2026-12-16 23:20 切换不归零';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3149,7 +3149,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v77 断点续拉';
+      t.textContent = '344553 + v78 切换不归零';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4364,11 +4364,15 @@ function gridNext(from) {
   /* 交棒的那一路不停：它只是不再带声音，画面继续静音循环。
      loop 是全程开着的，它自己会回到开头，不需要在这里救 */
   try { from.media.loop = true; } catch (e) {}
-  /* 下一路从头播：它可能正循环在中间，不归零就会"只剩几秒马上又跳走" */
-  try { next.media.currentTime = 0; } catch (e) {}
+  /* 网络流切换不归零：归零等于把这一路退回开头，hls.js 会丢掉当前缓冲、
+     从第一个分片重新拉 —— 白花流量和时间，看起来就是"一切换就从头"。
+     本地文件（blob）不耗流量，才保留"从头看一段"的轮播语义。
+     已经播到结尾的不用这里管，safePlaySlot 自己会拨回 0。 */
+  var nextIsNet = !!(next.srcUrl && /^https?:\/\//i.test(next.srcUrl));
+  if (!nextIsNet) { try { next.media.currentTime = 0; } catch (e) {} }
   safePlaySlot(next);
-  /* 声音走独立通道：把这一路从头交给 voice，画面和声音同时归零 */
-  voicePlay(next, true);
+  /* 声音跟着画面：网络流接着当前位置出声，本地文件才从 0 交给 voice */
+  voicePlay(next, !nextIsNet);
   refreshWakeLock();
 }
 /* 主动交棒：白框那一路全程 loop=true，永远不会 ended，
@@ -8742,7 +8746,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v77 断点续拉</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v78 切换不归零</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8756,7 +8760,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v77 断点续拉';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v78 切换不归零';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9879,7 +9883,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v77';
+  window.__PL_VER = 'v78';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
