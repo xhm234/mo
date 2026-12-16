@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 09:35 声轨用 video';
+const APP_BUILD = '2026-12-17 10:15 切幕先出声';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3171,7 +3171,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v84 声轨用 video';
+      t.textContent = '344553 + v85 切幕先出声';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4184,6 +4184,57 @@ function seekVoiceTo(el, t){
   try { el.addEventListener('loadedmetadata', go, { once: true }); } catch (e) {}
   setTimeout(go, 1200);   /* 元数据事件偶尔不来，兜一次 */
 }
+/* 通道要重新装源时，切过去就得等它重新拉分片 —— 网络差时能等几十秒，
+   用户看到的就是"切了，一直没声音"。
+   这里先让白框那一格自己出声：它本来就在播，只是被静音，解除静音是瞬时的，
+   既不用等分片、也不用重新占带宽。通道在后台照常装源，真出声了再把声音交还。
+   万一 iOS 把"解除静音"当成违规、反手把这格暂停，400 毫秒内就能查出来并退回，
+   不会比现在更差。 */
+/* 通道说"起播成功"不等于真的在出声（iOS 上状态可以是对的、音频却没接上）。
+   所以等它缓冲到位、而且确实没被暂停，再把画面那格的临时放行撤掉；
+   撤之前 800 毫秒足够看出它是不是真的在走。 */
+function handBackVoice(slot, el){
+  if (!slot || !slot._voiceFallback) return;
+  clearTimeout(el._handBack);
+  var tryBack = function(left){
+    if (!slot._voiceFallback) return;
+    if (state.soloSlot !== slot) return;
+    if (el.paused) return;
+    if ((el.readyState || 0) < 3 || (el.currentTime || 0) < 0.5){
+      if (left > 0) el._handBack = setTimeout(function(){ tryBack(left - 1); }, 1200);
+      return;                                  /* 还没缓上来就先让画面继续出声 */
+    }
+    voiceQuickFallback(slot, false);
+  };
+  el._handBack = setTimeout(function(){ tryBack(4); }, 800);
+}
+function voiceQuickFallback(slot, on){
+  if (!slot || !slot.media) return;
+  if (on){
+    if (!IS_IOS) return;
+    if (slot.media.paused) return;           /* 画面自己都停着，就别指望它出声 */
+    if (slot._voiceFallback) return;
+    slot._voiceFallback = true;
+    try { syncAllAudio(); } catch (e) {}
+    vlg('VOICE 先由画面出声（通道装源中）');
+    clearTimeout(slot._fbChk);
+    slot._fbChk = setTimeout(function(){
+      if (!slot._voiceFallback) return;
+      if (slot.media.paused){
+        slot._voiceFallback = false;
+        try { slot.media.muted = true; } catch (e) {}
+        try { syncAllAudio(); } catch (e) {}
+        vlg('VOICE 画面出声被系统暂停，退回通道');
+        var pr = slot.media.play(); if (pr && pr.catch) pr.catch(function(){});
+      }
+    }, 400);
+  } else {
+    if (!slot._voiceFallback) return;
+    slot._voiceFallback = false;
+    try { syncAllAudio(); } catch (e) {}
+    vlg('VOICE 声音交还通道');
+  }
+}
 function voicePlay(slot, fromZero){
   if (!slot || !slot.media) return;
   if (inMmMode()) { vlg('VOICE 跳过（主次模式自己出声）'); return; }
@@ -4195,18 +4246,22 @@ function voicePlay(slot, fromZero){
     if (vxLive >= 0 && VX[vxLive] && !VX[vxLive].paused){ try { VX[vxLive].pause(); } catch (e) {} }
     vlg('VOICE 停（这一路还没源）'); return;
   }
+  /* 声音已经落到别格去了，旧格身上那个"画面出声"的临时放行必须撤掉，
+     否则它会被 computeMute 一直放过、两格同时响 */
+  (state.slots || []).forEach(function(x){ if (x !== slot && x._voiceFallback) x._voiceFallback = false; });
   if (!VX.length){ VX = [mkVoiceEl(), mkVoiceEl()]; vxLive = -1; }
   var target = fromZero ? 0 : (slot.media.currentTime || 0);
 
   if (vxLive < 0){
     vxLive = 0;
     var v0 = VX[0];
+    if (v0.dataset.url !== url || v0.error) voiceQuickFallback(slot, true);
     voiceLoad(v0, url, 'VOICE');
     v0.muted = false; v0.volume = 0;
     var p0 = v0.play();
     seekVoiceTo(v0, target);
     if (!window.__inGesture) v0._needsGesture = true;
-    if (p0 && p0.then) p0.then(() => { vlg('VOICE 起播 ok L' + (state.slots.indexOf(slot) + 1) + (window.__inGesture ? '（手势内）' : '（非手势·待复燃）')); fadeEl(v0, 0, 1, 160); })
+    if (p0 && p0.then) p0.then(() => { vlg('VOICE 起播 ok L' + (state.slots.indexOf(slot) + 1) + (window.__inGesture ? '（手势内）' : '（非手势·待复燃）')); fadeEl(v0, 0, 1, 160); handBackVoice(slot, v0); })
       .catch(e => { vlg('VOICE 起播被拒 ' + (e && e.name) + '（点一下任意画面即可解锁）'); });
     armSpareVoice(slot);
     return;
@@ -4230,12 +4285,13 @@ function voicePlay(slot, fromZero){
     /* 已经是这一路在响，不重切 */
     return;
   }
+  if (newEl.dataset.url !== url || newEl.error) voiceQuickFallback(slot, true);
   voiceLoad(newEl, url, 'VOICE');
   newEl.muted = false; newEl.volume = 0;
   var p = newEl.play();
   seekVoiceTo(newEl, target);
   if (!window.__inGesture) newEl._needsGesture = true;
-  if (p && p.then) p.then(() => { vlg('VOICE 切播 ok L' + (state.slots.indexOf(slot) + 1) + (window.__inGesture ? '（手势内）' : '（非手势·待复燃）')); })
+  if (p && p.then) p.then(() => { vlg('VOICE 切播 ok L' + (state.slots.indexOf(slot) + 1) + (window.__inGesture ? '（手势内）' : '（非手势·待复燃）')); handBackVoice(slot, newEl); })
     .catch(e => { vlg('VOICE 切播被拒 ' + (e && e.name)); });
   fadeEl(newEl, 0, 1, 160);
   fadeEl(oldEl, oldEl.volume || 1, 0, 140, () => { try { oldEl.muted = true; oldEl.pause(); } catch (e) {} });
@@ -8784,7 +8840,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v84 声轨用 video</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v85 切幕先出声</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8798,7 +8854,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v84 声轨用 video';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v85 切幕先出声';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9921,7 +9977,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v84';
+  window.__PL_VER = 'v85';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
