@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 13:40 声音授权';
+const APP_BUILD = '2026-12-16 15:10 声音兜底';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -1726,7 +1726,7 @@ function computeMute(s) {
      iOS 上把网格中某一路从静音改成有声，系统会当场把那个 video 暂停、
      而且 play() 还不报错 —— 表现就是"白框那一路停住不动"，这是根上的原因，
      所以不再让网格里的 video 自己出声，它们只管画面。 */
-  if (state.voiceMode && !document.querySelector('.slot.fs') && !mmAudioActive) return true;
+  if (state.voiceMode && !s._voiceFallback && !document.querySelector('.slot.fs') && !mmAudioActive) return true;
   /* 网格里只有"当前选中的那一路"出声，其余全部静音（滑到哪路就响哪路） */
   if (state.soloSlot) return s !== state.soloSlot;
   return !!s.muted;
@@ -2687,6 +2687,7 @@ class Slot {
     this.isAudio = file ? CONFIG.AUDIO_RE.test(file.name) : (hlsUrl ? false : CONFIG.AUDIO_RE.test(url));
     this.srcUrl = '';
     this.objUrl = null;
+    this._voiceFallback = false;
     this._hlsUrl = hlsUrl || '';
 
     const media = document.createElement(this.isAudio ? 'audio' : 'video');
@@ -2783,6 +2784,7 @@ class Slot {
   switchSourceInPlace(url) {
     const m = this.media;
     if (!m || !url || !safeUrl(url)) return false;
+    this._voiceFallback = false;
     const isAudio = CONFIG.AUDIO_RE.test(url);
     if (isAudio !== this.isAudio) return false;
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
@@ -3092,7 +3094,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v72 声音授权';
+      t.textContent = '344553 + v73 声音兜底';
       t.style.background = '';
       t.style.color = '';
     }
@@ -3969,7 +3971,14 @@ document.addEventListener('ended', e => {
    在播的那一路不受影响，声音不断。 */
 function vlg(t){ try { window.__lg && window.__lg(t); } catch (e) {} }
 var VX = [], vxLive = -1, vxUrl = '';
-function vxUrlOf(s){ var m = s && s.media; return m ? (m.currentSrc || m.src || '') : ''; }
+function vxUrlOf(s){
+  var m = s && s.media;
+  var cs = m ? (m.currentSrc || m.src || '') : '';
+  /* currentSrc 可能是 hls.js 用 MediaSource 造的 blob:，那个只能给造它的那一个元素用，
+     塞给独立声轨必定报 MEDIA_ERR_SRC_NOT_SUPPORTED（er4）。有原始网络地址就用原始的。 */
+  if (s && s.srcUrl && /^blob:/i.test(cs)) return s.srcUrl;
+  return cs || (s && s.srcUrl) || '';
+}
 
 /* ===== 音频会话手势窗口 =====
    iOS 只在"用户手势的同一轮事件"里把音频会话交给新媒体元素。声轨如果是在定时器、
@@ -4142,6 +4151,26 @@ setInterval(function(){
   if (state.userPaused && !document.getElementById('plLayer').classList.contains('show')){
     state.userPaused = false;
     try { vlg('userPaused 自愈（列表层已不在）'); } catch (e) {}
+  }
+  if (VX.length && vxLive >= 0 && VX[vxLive] && VX[vxLive].error){
+    /* 声轨装不上这个源（最常见就是拿到了 MSE 的 blob:，或源本身要鉴权）。
+       别再无限重试，直接把声音交回这一格自己的 video —— 它已经证明能播这个源。 */
+    var bad = VX[vxLive];
+    var errCode = (bad.error && bad.error.code) || 0;
+    try { bad.pause(); } catch (e) {}
+    vxLive = -1; vxWantIdx = -1;
+    var sb = state.soloSlot;
+    if (sb && sb.media){
+      sb._voiceFallback = true;
+      try {
+        sb.media.muted = false;
+        sb.media.volume = Math.max(0, Math.min(1, sb.volume || 1));
+        var pb = sb.media.play(); if (pb && pb.catch) pb.catch(function(){});
+      } catch (e) {}
+      try { vlg('VOICE 源不可用 er' + errCode + ' → L' + (state.slots.indexOf(sb) + 1) + ' 改由画面出声'); } catch (e) {}
+      try { syncAllAudio(); } catch (e) {}
+    }
+    return;
   }
   if (!VX.length || vxLive < 0){
     /* 声音通道空着，但白框那一路明明在播：节流把声音接回来。
@@ -8632,7 +8661,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v72 声音授权</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v73 声音兜底</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8646,7 +8675,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v72 声音授权';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v73 声音兜底';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9766,7 +9795,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v72';
+  window.__PL_VER = 'v73';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
