@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 18:20 跳变拉回';
+const APP_BUILD = '2026-12-17 19:05 撤跳变拉回';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2238,7 +2238,6 @@ class Slot {
     this.progress.oninput = () => {
       if (!this.media || !isFinite(this.media.duration)) return;
       this._seeking = true;
-      this._uiSeekAt = Date.now();
       clearTimeout(this._seekTimer);
       this._seekTimer = setTimeout(() => { this._seeking = false; }, 400);
       this.media.currentTime = Number(this.progress.value);
@@ -2435,17 +2434,6 @@ class Slot {
       timeupdate: () => {
         /* 先把位置记在槽位上：网络一断、元素被系统重置，media.currentTime 会被清零，
            那时候再去问它就只剩 0 了。刷新/恢复要断点，就得靠这份记录 */
-        /* 跳变保护：点某格解除静音时，iOS 会重配这条媒体的音频输出，
-           个别流会被 hls.js 当成直播重新对齐到直播点（实测 111 秒一步跳到 6201 秒，
-           画面直接换了地方）。用户没拖进度条的情况下，这种正向大跳一律拉回原位 */
-        if (this._prevT != null && this._prevT > 5 && !(this._uiSeekAt && Date.now() - this._uiSeekAt < 2500)
-            && m.readyState >= 1 && m.currentTime - this._prevT > 30){
-          const back = this._prevT, jumpTo = m.currentTime;
-          try { m.currentTime = back; } catch (e) {}
-          try { vlg('L' + (this.index + 1) + ' 被挪到 ' + fmt(jumpTo) + 's，拉回 ' + fmt(back) + 's'); } catch (e) {}
-          return;
-        }
-        if (!this._seeking) this._prevT = m.currentTime;
         if (!this._seeking && m.currentTime > 0.5 && (!isFinite(m.duration) || m.currentTime < m.duration - 1)) this._lastT = m.currentTime;
         if (this._seeking) return;
         if (!isFinite(m.duration)) return;
@@ -2659,7 +2647,6 @@ class Slot {
     const pos = (typeof startAt === 'number' && isFinite(startAt) && startAt > 1) ? startAt : -1;
     this._hlsRetry = 0; this._hlsFailedFor = ''; this._hlsWarned = '';
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
-    this._prevT = null;
     try { m.pause(); } catch (e) {}
     try { m.removeAttribute('src'); m.load(); } catch (e) {}
     /* 事件重绑一次：loadedmetadata 里那个 startAt 是上次加载时的旧值，
@@ -2852,7 +2839,6 @@ class Slot {
     const restore = o.restore || null;
     /* 换了一个新源就没有旧断点可言；刷新会显式带 startAt，那份记录必须留着 */
     if (!startAt) this._lastT = 0;
-    this._prevT = null;
 
     if (!file && !url && !hlsUrl) return;
 
@@ -3283,7 +3269,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v93 跳变拉回';
+      t.textContent = '344553 + v94 撤跳变拉回';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9057,7 +9043,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v93 跳变拉回</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v94 撤跳变拉回</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9071,7 +9057,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v93 跳变拉回';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v94 撤跳变拉回';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10196,7 +10182,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v93';
+  window.__PL_VER = 'v94';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
