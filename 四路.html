@@ -1189,13 +1189,23 @@ const ICON = {
   trash: '<svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>',
 };
 
+/* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
+const IS_IOS = (function () {
+  const ua = navigator.userAgent || '';
+  if (/iP(hone|ad|od)/.test(ua)) return true;
+  /* iPadOS 13+ 默认伪装成 Mac，用触点数区分 */
+  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true;
+  return false;
+})();
+if (IS_IOS) document.documentElement.classList.add('ios');
+
 const state = {
   slots: [],
   activeSlot: null,
   lastSlot: null,
   mainSlot: null,
   soloSlot: null,
-  voiceMode: true,
+  voiceMode: IS_IOS,
   autoRotate: true,   /* 自动轮播：手动点某一格后置 false，白框锁在那一格不再自己走 */
   curPreset: null,
   filterCount: 0,
@@ -1212,18 +1222,8 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 18:40 网络声轨原生';
+const APP_BUILD = '2026-12-16 20:10 安卓画面出声';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
-
-/* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
-const IS_IOS = (function () {
-  const ua = navigator.userAgent || '';
-  if (/iP(hone|ad|od)/.test(ua)) return true;
-  /* iPadOS 13+ 默认伪装成 Mac，用触点数区分 */
-  if (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1) return true;
-  return false;
-})();
-if (IS_IOS) document.documentElement.classList.add('ios');
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
    这里按屏幕尺寸量一遍写进 --app-h，让舞台和全屏层真正铺到底 */
@@ -3094,7 +3094,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v75 网络声轨原生';
+      t.textContent = '344553 + v76 安卓画面出声';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4385,7 +4385,7 @@ setInterval(() => {
     if (!s.media || s.isMmSlot) return;
     /* 独立声轨模式下白框那一路也是静音播放，同样要巡检；
        以前这里直接 return，结果主次模式切回来时白框那一路停在那儿没人管 */
-    if (s === state.soloSlot && !state.voiceMode) return;    /* 老方案：白框那一路由交棒逻辑管 */
+    if (s === state.soloSlot && !state.voiceMode && IS_IOS) return;    /* 只有 iOS 的老交棒逻辑才该跳过；安卓那一路就是出声的那一路，停了必须拉回来 */
     /* 主次模式自己管播放，这里只让位。以前这里会主动 pause，
        一旦主次状态没干净退出，六路就永远停在那儿不动了 */
     if (inMmMode()) return;
@@ -8687,7 +8687,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v75 网络声轨原生</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v76 安卓画面出声</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8701,7 +8701,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v75 网络声轨原生';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v76 安卓画面出声';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8937,7 +8937,7 @@ if ('serviceWorker' in navigator) {
                ' gm=' + (state.globalMuted ? 1 : 0) + ' mm=' + ((function(){ try { return (mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())) ? 1 : 0; } catch (e) { return '?'; } })()) +
                ' up=' + (state.userPaused ? 1 : 0) + ' ar=' + (state.autoRotate === false ? 0 : 1) +
                ' thr=' + (state.throttleLimit || 0) + '/' + (function(){ try { return thrCount(); } catch (e) { return '?'; } })() +
-               ' vh=' + innerWidth + 'x' + innerHeight +
+               ' vh=' + innerWidth + 'x' + innerHeight + ' vm=' + (state.voiceMode ? 1 : 0) +
                (function(){
                  try {
                    var fsEl = document.querySelector('.slot.fs');
@@ -9824,7 +9824,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v75';
+  window.__PL_VER = 'v76';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
