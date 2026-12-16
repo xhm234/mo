@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 01:10 白框不碰媒体';
+const APP_BUILD = '2026-12-17 02:40 点击不归零';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2283,11 +2283,16 @@ class Slot {
           activateSlot(this);
           state.autoRotate = true;
           markSolo();
-          /* 点播一律从头开始：不重置的话，刚好只剩几秒的那一路会立刻播完跳到下一格 */
-          try { if (this.media) this.media.currentTime = 0; } catch (e) {}
+          /* 点播不再一律归零。归零对网络流就是退回开头、丢掉缓冲、从第一个分片重拉，
+             白花流量和时间（这才是"一切换就从头"的真凶，跟白框无关）。
+             本地文件（blob）不耗流量，保留原来"点一下从头看"的习惯。
+             已经播到结尾的不用这里管，safePlaySlot 自己会拨回 0。 */
+          const clickIsNet = !!(this.srcUrl && /^https?:\/\//i.test(this.srcUrl));
+          if (!clickIsNet) { try { if (this.media) this.media.currentTime = 0; } catch (e) {} }
           if (this.media && !state.globalMuted) safePlaySlot(this);
-          /* 用户这一下点击就是解锁声卡的手势：声音从这里交给 voice，从头对齐 */
-          try { voicePlay(this, true); } catch (e) {}
+          /* 用户这一下点击就是解锁声卡的手势：声音交给 voice。
+             网络流接着画面当前的位置出声，本地文件才从 0 对齐 */
+          try { voicePlay(this, !clickIsNet); } catch (e) {}
         } else if (this.isMmSlot) {
           showCtrl(this); /* 主次里点已显示的画面：只续时，不立刻收起 */
         } else {
@@ -3166,7 +3171,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v79 白框不碰媒体';
+      t.textContent = '344553 + v80 点击不归零';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8763,7 +8768,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v79 白框不碰媒体</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v80 点击不归零</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8777,7 +8782,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v79 白框不碰媒体';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v80 点击不归零';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9900,7 +9905,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v79';
+  window.__PL_VER = 'v80';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
