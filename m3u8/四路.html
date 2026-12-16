@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 11:05 画面自己出声';
+const APP_BUILD = '2026-12-17 11:40 网络流不乱刷';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3196,7 +3196,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v87 画面自己出声';
+      t.textContent = '344553 + v88 网络流不乱刷';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4073,6 +4073,12 @@ document.addEventListener('ended', e => {
    在播的那一路不受影响，声音不断。 */
 function vlg(t){ try { window.__lg && window.__lg(t); } catch (e) {} }
 var VX = [], vxLive = -1, vxUrl = '';
+/* 这一路是不是网络流（http/https 的 m3u8 / mp4）。
+   本地文件和网络流在"卡住"这件事上代价完全不同：本地卡一下能自己蹦回来，
+   网络流每一次"踢一脚"都要重新请求分片。 */
+function isNetSlot(s){
+  try { return !!((s && s.srcUrl && /^https?:\/\//i.test(s.srcUrl)) || (s && s._hlsUrl)); } catch (e) { return false; }
+}
 function vxUrlOf(s){
   var m = s && s.media;
   var cs = m ? (m.currentSrc || m.src || '') : '';
@@ -4538,8 +4544,15 @@ setInterval(() => {
      以前这里不区分，结果新主窗一暂停就被当成卡住，三秒一跳 */
   if (!m.paused && Math.abs(m.currentTime - _gStuckT) < 0.03) {
     if (!_gStuckAt) _gStuckAt = Date.now();
-    else if (Date.now() - _gStuckAt > 3000) { _gStuckAt = 0; gridNext(s); return; }
-  } else { _gStuckAt = 0; _gStuckT = m.currentTime; }
+    else if (Date.now() - _gStuckAt > 3000) {
+      _gStuckAt = 0;
+      /* 网络流卡住是网络的事，切走解决不了，反而把你正在看的这一路挪走。
+         这里只让本地文件继续走"卡住就交棒"；网络流原地等它自己缓过来，
+         想刷就去「更多 → 刷新」，刷新也是从这个时间点续，不回头拉。 */
+      if (!isNetSlot(s)) { gridNext(s); return; }
+      if (!s._stallLogged){ s._stallLogged = 1; vlg('L' + (state.slots.indexOf(s) + 1) + ' 网络流卡住，原地等（不自动切走）'); }
+    }
+  } else { _gStuckAt = 0; _gStuckT = m.currentTime; s._stallLogged = 0; }
 
   if (m.duration - m.currentTime <= 0.15 && !m.seeking && Date.now() - (s._rotAt || 0) > 800) {
     gridNext(s);
@@ -4599,7 +4612,12 @@ setInterval(() => {
     /* 冻结自愈：iOS 有时 paused=false 但时间不再前进（表面在播、实际挂起） */
     const r = _tw.get(s) || { t: -1, at: now };
     if (Math.abs(s.media.currentTime - r.t) < 0.04) {
-      if (now - r.at > 2500) { try { s.media.currentTime = s.media.currentTime + 0.08; } catch (e) {} r.at = now; }
+      /* 这个"踢一脚"对网络流是有害的：currentTime 挪 0.08 秒在原生 HLS 上
+         就是一次 seek —— 丢掉当前缓冲、重新请求那一段分片。网络差时每 2.5 秒
+         踢一次，就永远卡在"重新拉分片"里，既出不来又白耗流量。
+         本地文件踢一下只是微调播放位置，没有这个代价，保持原样。 */
+      if (now - r.at > 2500 && !isNetSlot(s)) { try { s.media.currentTime = s.media.currentTime + 0.08; } catch (e) {} }
+      if (now - r.at > 2500) r.at = now;
     } else { r.t = s.media.currentTime; r.at = now; }
     _tw.set(s, r);
     if (s.media.paused) {
@@ -4840,7 +4858,10 @@ $('#bMute').onclick = () => {
 
 function reloadSlot(slot) {
   if (!slot || !slot.media) { toast('这一路还没有加载内容'); return; }
-  const startAt = isFinite(slot.media.duration) ? slot.media.currentTime : 0;
+  /* 断点：直接取当前时间，别看 duration —— 直播类 m3u8 的 duration 是 Infinity，
+     旧写法一格 isFinite 就退回 0，刷新等于从头再拉一遍，白等又白耗流量 */
+  const _t = (slot.media.currentTime || 0);
+  const startAt = _t > 1 ? _t - 0.5 : 0;
   const restore = {
     speedIdx: slot.speedIdx, rotation: slot.rotation, fitCover: slot.fitCover,
     muted: slot.muted, volume: slot.volume,
@@ -4869,7 +4890,8 @@ function reloadSlot(slot) {
     startAt,
     restore: restore,
   });
-  toast('已刷新这一路');
+  vlg('刷新 L' + (slot.index + 1) + (startAt > 0 ? ' 从 ' + startAt.toFixed(1) + 's 续' : ' 从头'));
+  toast(startAt > 0 ? ('已从 ' + fmt(startAt) + ' 继续拉取') : '已刷新这一路');
 }
 
 /* ============ 保存 / 恢复 ============ */
@@ -8891,7 +8913,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v87 画面自己出声</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v88 网络流不乱刷</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8905,7 +8927,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v87 画面自己出声';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v88 网络流不乱刷';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10028,7 +10050,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v87';
+  window.__PL_VER = 'v88';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
