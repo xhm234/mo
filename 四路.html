@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 23:20 切换不归零';
+const APP_BUILD = '2026-12-17 01:10 白框不碰媒体';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -1813,8 +1813,15 @@ function syncAudio(s) {
       if (wantAudible && !s.media.paused) s.media.__unlocked = true;
     } else {
       const m = computeMute(s);
-      s.media.muted = m;
-      s.media.volume = m ? 0 : Math.max(0, Math.min(1, s.volume));
+      /* 只在真的需要变时才写。iOS 上对正在播的 video 反复写 muted / volume，
+         会让系统重新配置这条媒体的音频输出，严重时直接把这一路重新载入，
+         表现就是"点一下白框，那一格跳回开头重新缓冲"。
+         值没变就一个字都别写，这是最省事也最安全的做法。 */
+      if (s.media.muted !== m) s.media.muted = m;
+      if (!IS_IOS){
+        const nv = m ? 0 : Math.max(0, Math.min(1, s.volume));
+        if (Math.abs((s.media.volume || 0) - nv) > 0.001) s.media.volume = nv;
+      }
     }
   }
   if (s._updateMuteUI) s._updateMuteUI();
@@ -2370,6 +2377,16 @@ class Slot {
     if (!m) return;
     if (this._detach) { this._detach(); this._detach = null; }
     const on = {
+      /* 溯源用：元素被清空 / 重新开始加载时，打一条带调用栈的日志。
+         点一下格子就跳回 0 的问题，靠这两条就能直接看出是谁动的 */
+      emptied: () => {
+        try { vlg('L' + ((this.index | 0) + 1) + ' emptied ← ' +
+          String((new Error()).stack || '').split('\n').slice(1, 5).join(' | ').slice(0, 240)); } catch (e) {}
+      },
+      loadstart: () => {
+        try { vlg('L' + ((this.index | 0) + 1) + ' loadstart rs=' + m.readyState + ' t=' + (m.currentTime || 0).toFixed(1) +
+          ' ← ' + String((new Error()).stack || '').split('\n').slice(1, 4).join(' | ').slice(0, 200)); } catch (e) {}
+      },
       loadedmetadata: () => {
         if (startAt && isFinite(m.duration)) {
           try { m.currentTime = startAt; } catch (e) {}
@@ -3149,7 +3166,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v78 切换不归零';
+      t.textContent = '344553 + v79 白框不碰媒体';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8746,7 +8763,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v78 切换不归零</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v79 白框不碰媒体</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8760,7 +8777,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v78 切换不归零';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v79 白框不碰媒体';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9883,7 +9900,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v78';
+  window.__PL_VER = 'v79';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
