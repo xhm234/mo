@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 11:40 网络流不乱刷';
+const APP_BUILD = '2026-12-17 14:50 断点记在槽位上';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2421,6 +2421,9 @@ class Slot {
         if (startAt && isFinite(m.duration)) {
           try { m.currentTime = startAt; } catch (e) {}
         }
+        /* 断网时元数据可能是很晚才到的，也可能到了又被系统重置回 0。
+           这里蹲在前几次"能播"的时刻再确认一遍，位置没落上就再放一次 */
+        this._seekTries = 0;
         this._syncRate();
         this.fitRotated();
         this.tDur.textContent = fmt(m.duration);
@@ -2429,22 +2432,44 @@ class Slot {
         this._syncBg();
       },
       timeupdate: () => {
+        /* 先把位置记在槽位上：网络一断、元素被系统重置，media.currentTime 会被清零，
+           那时候再去问它就只剩 0 了。刷新/恢复要断点，就得靠这份记录 */
+        if (!this._seeking && m.currentTime > 0.5 && (!isFinite(m.duration) || m.currentTime < m.duration - 1)) this._lastT = m.currentTime;
         if (this._seeking) return;
         if (!isFinite(m.duration)) return;
         this.tCur.textContent = fmt(m.currentTime);
         this.progress.value = m.currentTime;
         this._tickBg();
       },
-      play: () => { this._syncRate(); this.setPlayIcon(false); refreshWakeLock(); this._syncBg(); },
+      play: () => { this._syncRate(); this.setPlayIcon(false); refreshWakeLock(); this._syncBg(); this._ensureStartAt(startAt); },
       pause: () => { this.setPlayIcon(true); refreshWakeLock(); },
       ended: () => { this.setPlayIcon(true); refreshWakeLock(); },
       error: () => {
         clearTimeout(this._errTimer);
-        this._errTimer = setTimeout(() => toast('第' + (this.index + 1) + '路加载失败'), 200);
+        this._errTimer = setTimeout(() => {
+          var keep = (this._lastT || 0);
+          toast('第' + (this.index + 1) + '路加载失败' + (keep > 1 ? '（已记住 ' + fmt(keep) + '，恢复后从这儿接）' : ''));
+        }, 200);
       },
     };
     Object.keys(on).forEach(k => m.addEventListener(k, on[k]));
     this._detach = () => { Object.keys(on).forEach(k => m.removeEventListener(k, on[k])); };
+  }
+
+  /* 起播位置确认：断点（刷新 / 断网恢复）必须真的落到位。
+     前几次"能播"的时刻都检查一遍，位置没落上就再放一次；
+     三次之后交还给用户，避免循环播放时被反复拽回同一个点 */
+  _ensureStartAt(startAt){
+    if (!startAt || startAt <= 1) return;
+    if ((this._seekTries || 0) >= 3) return;
+    const m = this.media;
+    if (!m || m.readyState < 1) return;
+    const cur = m.currentTime || 0;
+    if (Math.abs(cur - startAt) < 2) return;
+    if (cur > startAt + 0.5) return;          /* 已经播过去了，别往回拽 */
+    this._seekTries = (this._seekTries || 0) + 1;
+    try { m.currentTime = startAt; } catch (e) {}
+    try { vlg('L' + (this.index + 1) + ' 起播定位 ' + fmt(startAt) + '（第' + this._seekTries + '次）'); } catch (e) {}
   }
 
   /* 扩展名认不出来的音频（链接不带 .mp3 / 走跳转 / 接口地址）：
@@ -2766,6 +2791,8 @@ class Slot {
     const hlsUrl = o.hlsUrl || '';
     const startAt = o.startAt || 0;
     const restore = o.restore || null;
+    /* 换了一个新源就没有旧断点可言；刷新会显式带 startAt，那份记录必须留着 */
+    if (!startAt) this._lastT = 0;
 
     if (!file && !url && !hlsUrl) return;
 
@@ -3196,7 +3223,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v88 网络流不乱刷';
+      t.textContent = '344553 + v89 断点记在槽位上';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4374,6 +4401,9 @@ var vxWantIdx = -1;
 /* voice 巡检：全屏/全局静音/用户暂停时收声，回到网格自己恢复；
    被系统暂停（极少见）就拉起来 */
 setInterval(function(){
+  /* 独立声轨已经关掉（声音由白框那格自己出），这套巡检一次都不该跑：
+     否则每 4 秒空喊一句"自动接回"，日志全是噪音，还容易让人误以为声音在反复折腾 */
+  if (!state.voiceMode) return;
   /* 后台一律不管：切出去时已经主动把声轨卸了，别再自己装回来 */
   if (document.hidden) return;
   /* 一路画面都没有了（全部删光）→ 声音必须跟着停，否则会剩一条音轨空响 */
@@ -4602,7 +4632,9 @@ setInterval(() => {
     if (!s.media || s.isMmSlot) return;
     /* 独立声轨模式下白框那一路也是静音播放，同样要巡检；
        以前这里直接 return，结果主次模式切回来时白框那一路停在那儿没人管 */
-    if (s === state.soloSlot && !state.voiceMode && IS_IOS) return;    /* 只有 iOS 的老交棒逻辑才该跳过；安卓那一路就是出声的那一路，停了必须拉回来 */
+    /* 以前 iOS 上白框那一路要跳过：声音在独立声轨上，把它拉起来只会互相打架。
+       现在声音就是这格自己出的（vm=0），它停住 = 直接没声音，必须照常巡检 ——
+       日志里刷新后 L3 的 lp 一直是 0、也不被拉起，就是这条还在误跳 */
     /* 主次模式自己管播放，这里只让位。以前这里会主动 pause，
        一旦主次状态没干净退出，六路就永远停在那儿不动了 */
     if (inMmMode()) return;
@@ -4620,6 +4652,8 @@ setInterval(() => {
       if (now - r.at > 2500) r.at = now;
     } else { r.t = s.media.currentTime; r.at = now; }
     _tw.set(s, r);
+    /* 位置顺手记在槽位上：断网 / 报错后 media.currentTime 会被清零，这份记录是断点的唯一依据 */
+    if (!s.media.paused && (s.media.currentTime || 0) > 0.5) s._lastT = s.media.currentTime;
     if (s.media.paused) {
       if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
       const p = s.media.play();
@@ -4747,7 +4781,8 @@ function reviveOne(s, tag){
   var dead = (m.readyState === 0) || !!m.error;
   var idx = (state.slots || []).indexOf(s) + 1;
   if (dead){
-    var t = m.currentTime || 0;
+    /* media.currentTime 在报错后常被清零，优先用槽位上记着的位置 */
+    var t = Math.max(m.currentTime || 0, s._lastT || 0);
     try {
       if (m._hls && m._hls.startLoad){ try { m._hls.startLoad(); } catch (e) {} }
       else { m.load(); }
@@ -4789,6 +4824,17 @@ function reviveAll(tag){
   return need;
 }
 window.__reviveOne = reviveOne;
+/* 断网时刷新必然拉不到东西：元素一报错就不再自己重试，网络回来了也不会自己好。
+   这里等联网那一刻统一冷恢复一次，位置取槽位记着的断点 —— 这才是"断网刷新"应当的结果：
+   先记住你看到哪儿，网一通就接着放，而不是从头来一遍 */
+let _netBackAt = 0;
+window.addEventListener('online', () => {
+  if (state.userPaused || inMmMode()) return;
+  if (Date.now() - _netBackAt < 3000) return;
+  _netBackAt = Date.now();
+  try { vlg('联网恢复，按断点冷恢复'); } catch (e) {}
+  setTimeout(() => { try { reviveAll('联网恢复'); } catch (e) {} }, 600);
+});
 window.__reviveAll = reviveAll;
 /* 切后台开关：默认「回来接着播」；打开后切出去就主动停、回来等你点 */
 function bgStopOn(){ try { return localStorage.getItem('bgStop.v1') === '1'; } catch (e) { return false; } }
@@ -4860,8 +4906,9 @@ function reloadSlot(slot) {
   if (!slot || !slot.media) { toast('这一路还没有加载内容'); return; }
   /* 断点：直接取当前时间，别看 duration —— 直播类 m3u8 的 duration 是 Infinity，
      旧写法一格 isFinite 就退回 0，刷新等于从头再拉一遍，白等又白耗流量 */
-  const _t = (slot.media.currentTime || 0);
+  const _t = Math.max(slot.media.currentTime || 0, slot._lastT || 0);
   const startAt = _t > 1 ? _t - 0.5 : 0;
+  if (startAt > 0) slot._lastT = startAt;
   const restore = {
     speedIdx: slot.speedIdx, rotation: slot.rotation, fitCover: slot.fitCover,
     muted: slot.muted, volume: slot.volume,
@@ -8913,7 +8960,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v88 网络流不乱刷</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v89 断点记在槽位上</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8927,7 +8974,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v88 网络流不乱刷';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v89 断点记在槽位上';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10050,7 +10097,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v88';
+  window.__PL_VER = 'v89';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
