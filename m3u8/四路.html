@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 14:50 断点记在槽位上';
+const APP_BUILD = '2026-12-17 15:35 死路整路重建';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2686,6 +2686,7 @@ class Slot {
         fragLoadingTimeOut: 20000,
       });
       this.hls = h;
+      try { media._hls = h; } catch (e) {}
       h.on(Hls.Events.MANIFEST_PARSED, () => {
         if (this.media !== media) return;
         this._hlsWarned = '';
@@ -2763,8 +2764,17 @@ class Slot {
             vlg('HLS 续拉 t=' + Math.round(pos < 0 ? 0 : pos));
             return;
           }
-          this.hls.loadSource(this._hlsCurSrc || url);
-          this.hls.startLoad(pos);
+          var _h = this.hls, _p = pos, _self = this, _med = media;
+          _h.loadSource(this._hlsCurSrc || url);
+          /* 清单还没解析就 startLoad，位置会被丢掉、从 0 开始拉 —— 表现就是"重连后从头"。
+             等 MANIFEST_PARSED 再给位置，另留 3 秒兜底 */
+          var _go = function(){
+            try { if (_self.hls !== _h) return; } catch (e) {}
+            try { _h.startLoad(_p); } catch (e) {}
+            try { var _pr = _med.play(); if (_pr && _pr.catch) _pr.catch(function(){}); } catch (e) {}
+          };
+          try { _h.once(Hls.Events.MANIFEST_PARSED, _go); } catch (e) {}
+          setTimeout(_go, 3000);
           vlg('HLS 重连 t=' + Math.round(pos < 0 ? 0 : pos));
         } catch (e) {}
       }, 800 * n);
@@ -3223,7 +3233,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v89 断点记在槽位上';
+      t.textContent = '344553 + v90 死路整路重建';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4654,6 +4664,19 @@ setInterval(() => {
     _tw.set(s, r);
     /* 位置顺手记在槽位上：断网 / 报错后 media.currentTime 会被清零，这份记录是断点的唯一依据 */
     if (!s.media.paused && (s.media.currentTime || 0) > 0.5) s._lastT = s.media.currentTime;
+    /* 网络流彻底死掉（readyState 一直是 0，连元数据都没有）时，光喊 play 没用：
+       6 秒还这样就直接整路重建。以前只等"回前台"那一次机会，人在前台看着黑屏
+       三十秒也没人管。 */
+    if (isNetSlot(s) && (s.media.readyState || 0) === 0 && !s.media.paused && !s.media.error){
+      if (!s._rs0At) s._rs0At = now;
+      else if (now - s._rs0At > 6000){ s._rs0At = 0; try { reviveOne(s, '卡死重建'); } catch (e) {} }
+    } else { s._rs0At = 0; }
+    /* 出错（error 有值）同样重建：hls.js 那两路报过一次致命错之后就永久 rs0 */
+    if (isNetSlot(s) && s.media.error && !s._errRvAt){
+      s._errRvAt = 1;
+      setTimeout(function(){ s._errRvAt = 0; }, 8000);
+      try { reviveOne(s, '报错重建'); } catch (e) {}
+    }
     if (s.media.paused) {
       if (s.media.ended) { try { s.media.currentTime = 0; } catch (e) {} }
       const p = s.media.play();
@@ -4783,6 +4806,24 @@ function reviveOne(s, tag){
   if (dead){
     /* media.currentTime 在报错后常被清零，优先用槽位上记着的位置 */
     var t = Math.max(m.currentTime || 0, s._lastT || 0);
+    /* 网络流不能就地 load()：那会把 hls.js 的 MediaSource 清空，实例还挂着却永远
+       readyState=0 —— 日志里回前台后 t 一直 0、怎么喊 play 都不动，就是这个原因。
+       网络流一律整路重建，位置直接从断点给，分片也只从这儿开始拉。
+       重建有代价，8 秒内不重复来第二次。 */
+    if (isNetSlot(s) && s.srcUrl){
+      if (s._rvAt && Date.now() - s._rvAt < 8000) return false;   /* 刚重建过，等它自己起来，别再动它 */
+      s._rvAt = Date.now();
+      try {
+        s.load({
+          url: s.srcUrl,
+          title: s.titleOverride,
+          startAt: t > 1 ? t - 0.5 : 0,
+          restore: { speedIdx: s.speedIdx, rotation: s.rotation, fitCover: s.fitCover, muted: s.muted, volume: s.volume },
+        });
+        vlg('冷恢复 L' + idx + ' 整路重建 回 ' + t.toFixed(1) + 's（' + tag + '）');
+        return true;
+      } catch (e) {}
+    }
     try {
       if (m._hls && m._hls.startLoad){ try { m._hls.startLoad(); } catch (e) {} }
       else { m.load(); }
@@ -8960,7 +9001,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v89 断点记在槽位上</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v90 死路整路重建</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8974,7 +9015,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v89 断点记在槽位上';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v90 死路整路重建';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9082,7 +9123,9 @@ if ('serviceWorker' in navigator) {
 </script>
 
 <style>
-#lgBtn{position:fixed;right:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9998;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:6px}
+/* 原来贴右上角，正好压住第一格的「更多」按钮，点不到只能去换布局。
+   挪到顶部正中：每格的动作条中间本来就是空的（音量在左、更多在右），不再挡任何按钮 */
+#lgBtn{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9998;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:6px}
 #lgBox{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.94);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
 #lgBox.show{display:flex}
 #lgText{flex:1;background:#070707;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;white-space:pre;overflow:auto;-webkit-user-select:text;user-select:text}
@@ -10097,7 +10140,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v89';
+  window.__PL_VER = 'v90';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
