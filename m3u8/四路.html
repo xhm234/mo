@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 16:10 刷新只续拉';
+const APP_BUILD = '2026-12-17 17:05 就地重挂';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2635,6 +2635,41 @@ class Slot {
 
   /* 挂载 hls.js 到指定媒体元素，失败返回 false
      配置了中转就走中转地址，否则先直连 */
+  /* 就地救活这一路：复用同一个 media 元素重新挂流，位置从断点给。
+     为什么不换元素：iOS 上新建的 video 是"没解锁"的，非手势调用 play 只会
+     停在 readyState=0 一动不动 —— 日志里整路重建之后 rs 一直 0、非得手点一下才动，
+     就是这个原因（140 秒重建两次都没用，154 秒手点一下立刻就播了）。
+     这里保留元素，只把流、解码器和起播位置重来一遍。 */
+  hardRecover(startAt) {
+    const m = this.media;
+    const url = this.srcUrl;
+    if (!m || !url) return false;
+    const pos = (typeof startAt === 'number' && isFinite(startAt) && startAt > 1) ? startAt : -1;
+    this._hlsRetry = 0; this._hlsFailedFor = ''; this._hlsWarned = '';
+    if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
+    try { m.pause(); } catch (e) {}
+    try { m.removeAttribute('src'); m.load(); } catch (e) {}
+    /* 事件重绑一次：loadedmetadata 里那个 startAt 是上次加载时的旧值，
+       不换掉会把位置拽回上一次的断点 */
+    if (this._detach) { try { this._detach(); } catch (e) {} this._detach = null; }
+    this._bindMediaEvents(pos > 0 ? pos : 0);
+    if (CONFIG.HLS_RE.test(url) && window.Hls && window.Hls.isSupported()){
+      if (!this._attachHls(m, url, pos)) return false;
+    } else if (CONFIG.HLS_RE.test(url) && m.canPlayType && m.canPlayType('application/vnd.apple.mpegurl')){
+      m.src = this._hlsSrc(url);
+      try { m.load(); } catch (e) {}
+    } else {
+      m.src = url;
+      try { m.load(); } catch (e) {}
+    }
+    if (pos > 0){
+      const seekBack = function(){ try { if (Math.abs((m.currentTime || 0) - pos) > 0.4) m.currentTime = pos; } catch (e) {} };
+      try { m.addEventListener('loadedmetadata', seekBack, { once: true }); } catch (e) {}
+      setTimeout(seekBack, 1600);
+    }
+    const p = m.play(); if (p && p.catch) p.catch(() => {});
+    return true;
+  }
   _hlsSrc(url) {
     /* 本地 HLS 用的是 blob: 清单，不能再套代理 */
     if (/^blob:/i.test(url)) return url;
@@ -3234,7 +3269,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v91 刷新只续拉';
+      t.textContent = '344553 + v92 就地重挂';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4812,17 +4847,13 @@ function reviveOne(s, tag){
        网络流一律整路重建，位置直接从断点给，分片也只从这儿开始拉。
        重建有代价，8 秒内不重复来第二次。 */
     if (isNetSlot(s) && s.srcUrl){
-      if (s._rvAt && Date.now() - s._rvAt < 8000) return false;   /* 刚重建过，等它自己起来，别再动它 */
+      if (s._rvAt && Date.now() - s._rvAt < 8000) return false;   /* 刚救过，等它自己起来，别再动它 */
       s._rvAt = Date.now();
       try {
-        s.load({
-          url: s.srcUrl,
-          title: s.titleOverride,
-          startAt: t > 1 ? t - 0.5 : 0,
-          restore: { speedIdx: s.speedIdx, rotation: s.rotation, fitCover: s.fitCover, muted: s.muted, volume: s.volume },
-        });
-        vlg('冷恢复 L' + idx + ' 整路重建 回 ' + t.toFixed(1) + 's（' + tag + '）');
-        return true;
+        if (s.hardRecover(t > 1 ? t - 0.5 : 0)){
+          vlg('冷恢复 L' + idx + ' 就地重挂 回 ' + t.toFixed(1) + 's（' + tag + '）');
+          return true;
+        }
       } catch (e) {}
     }
     try {
@@ -4973,21 +5004,15 @@ function reloadSlot(slot) {
     return;
   }
   if (!slot.srcUrl) { toast('这一路没有可重新拉取的地址'); return; }
-  /* hls.js 在供流的这一路：只是卡住了，没必要拆了重盖。
-     续拉只补缺的那一段，几乎瞬时；重建要重新解析清单、重建解码器，
-     网络差时日志里能看到等十几秒才回来（13.4 → 348）。 */
-  var _h = slot.hls;
-  if (_h && slot.media && slot.media._hls === _h && !slot.media.error){
-    try {
-      _h.stopLoad();
-      _h.startLoad(startAt);
-      var _mp = slot.media.play(); if (_mp && _mp.catch) _mp.catch(function(){});
-      slot._rvAt = 0;             /* 手动刷过就允许随时再救 */
-      slot._rs0At = 0;
-      vlg('刷新 L' + (slot.index + 1) + ' 续拉 t=' + startAt.toFixed(1));
-      toast(startAt > 0 ? ('已从 ' + fmt(startAt) + ' 继续拉取') : '已刷新这一路');
-      return;
-    } catch (e) {}
+  /* 就地重挂：保留元素，只把流、解码器、起播位置重来一遍。
+     试过只做"续拉"（stopLoad + startLoad(断点)），日志里 200.8 秒那次刷完
+     画面停在原处二十秒不动 —— hls.js 的续拉不会动元素自己的时间轴，
+     缓冲一旦被丢掉就卡住，必须连解码器和位置一起重来。 */
+  slot._rvAt = 0; slot._rs0At = 0;
+  if (slot.hardRecover && slot.hardRecover(startAt)){
+    vlg('刷新 L' + (slot.index + 1) + (startAt > 0 ? ' 就地重挂 回 ' + startAt.toFixed(1) + 's' : ' 就地重挂 从头'));
+    toast(startAt > 0 ? ('已从 ' + fmt(startAt) + ' 继续拉取') : '已刷新这一路');
+    return;
   }
   slot.load({
     url: slot.srcUrl,
@@ -9018,7 +9043,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v91 刷新只续拉</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v92 就地重挂</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9032,7 +9057,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v91 刷新只续拉';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v92 就地重挂';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10157,7 +10182,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v91';
+  window.__PL_VER = 'v92';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
