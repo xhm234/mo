@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 04:05 声轨先起播';
+const APP_BUILD = '2026-12-17 05:30 声轨预热';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3171,7 +3171,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v81 声轨先起播';
+      t.textContent = '344553 + v82 声轨预热';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4165,6 +4165,11 @@ function armSpareVoice(slot){
   sp.muted = true; sp.volume = 0;
   var p = sp.play();
   if (p && p.catch) p.catch(() => {});
+  /* 预热到位：备用通道提前停在"下一路此刻的画面位置"上。
+     不预热的话，切过去那一下才现场拉清单、拉分片、再定位，
+     网络流要好几秒，听感就是"切过去半天没声音"。
+     只在新装好源（时间还在 0 附近）或已暂停时预热，别去打断正在播的那条。 */
+  if ((sp.paused || (sp.currentTime || 0) < 0.5)) seekVoiceTo(sp, (nx.media && nx.media.currentTime) || 0, true);
 }
 function inMmMode(){
   try { return !!(mmAudioActive || (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active())); } catch (e) { return false; }
@@ -4172,14 +4177,16 @@ function inMmMode(){
 /* 声轨定位：一定要在起播之后再挪时间。
    先设非零 currentTime 再 play()，iOS 会把这个 play 当成被打断直接拒掉（AbortError），
    结果就是"看着在播、没声音"。所以先抢手势把声音打开，等元数据到了再对齐位置。 */
-function seekVoiceTo(el, t){
+function seekVoiceTo(el, t, noTimer){
   if (!el || !(t > 0.05)) return;
   var go = function(){
     try { if (Math.abs((el.currentTime || 0) - t) > 0.3) el.currentTime = t; } catch (e) {}
   };
   if ((el.readyState || 0) >= 1) { go(); return; }
   try { el.addEventListener('loadedmetadata', go, { once: true }); } catch (e) {}
-  setTimeout(go, 1200);   /* 元数据事件偶尔不来，兜一次 */
+  /* 兜底：元数据事件偶尔不来。预热时不加定时器 —— 备用通道可能已经被切走，
+     晚到的定位会把正在播的那一条挪走 */
+  if (!noTimer) setTimeout(go, 1200);
 }
 function voicePlay(slot, fromZero){
   if (!slot || !slot.media) return;
@@ -4214,7 +4221,9 @@ function voicePlay(slot, fromZero){
   var liveEl0 = VX[vxLive];
   if (liveEl0 && liveEl0.dataset.url === url && !liveEl0.muted){
     var d0 = (liveEl0.currentTime || 0) - target;
-    if (Math.abs(d0) > 0.35 && !liveEl0._seeking){ try { liveEl0.currentTime = target; } catch (e) {} }
+    /* 0.6 秒以内不纠：网络流两路各自解码，差个零点几秒是常态，
+       以前 0.35 就纠，一纠就重新缓冲，听起来一顿一顿 */
+    if (Math.abs(d0) > 0.6 && !liveEl0._seeking){ try { liveEl0.currentTime = target; } catch (e) {} }
     if (liveEl0.paused){ var pl0 = liveEl0.play(); if (pl0 && pl0.catch) pl0.catch(() => {}); }
     if (liveEl0.volume < 0.99) fadeEl(liveEl0, liveEl0.volume || 0, 1, 160);
     vxWantIdx = state.slots.indexOf(slot);
@@ -4349,7 +4358,7 @@ setInterval(function(){
     var ctt = cur.currentTime || 0;
     if (cur._sT === undefined || Math.abs(ctt - cur._sT) > 0.04){
       cur._sT = ctt; cur._sStamp = nowV;
-    } else if (nowV - (cur._sStamp || 0) > 3000 && !s.media.paused){
+    } else if (nowV - (cur._sStamp || 0) > 6000 && !s.media.paused && !cur._seeking && (cur.readyState || 0) >= 3){
       var mtFix = s.media.currentTime || 0;
       try { cur.currentTime = mtFix; } catch (e) {}
       var pFix = cur.play(); if (pFix && pFix.catch) pFix.catch(function(){});
@@ -8781,7 +8790,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v81 声轨先起播</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v82 声轨预热</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8795,7 +8804,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v81 声轨先起播';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v82 声轨预热';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9918,7 +9927,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v81';
+  window.__PL_VER = 'v82';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
