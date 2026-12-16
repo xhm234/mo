@@ -1212,7 +1212,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 15:10 声音兜底';
+const APP_BUILD = '2026-12-16 17:20 声轨改音频';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* iOS / iPadOS 判定：iPhone 上同时只有一路能出声，且 video.volume 只读，UI 要跟着变 */
@@ -3094,7 +3094,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v73 声音兜底';
+      t.textContent = '344553 + v74 声轨改音频';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4010,12 +4010,14 @@ function reArmVoice(){
   } catch (e) { return false; }
 }
 function mkVoiceEl(){
-  var v = document.createElement('video');
-  v.playsInline = true;
-  v.setAttribute('playsinline', '');
-  v.setAttribute('webkit-playsinline', '');
+  /* 用 <audio> 而不是 <video>：
+     iOS 对"看不见的 <video>"很苛刻（尺寸 1px、挪到视口外、opacity:0 都可能让它只解码不出声），
+     而 <audio> 本来就不需要被看见，音频输出最稳。顺带还省掉一路视频解码。
+     位置仍留在视口内，不给自己留"离屏"的把柄。 */
+  var v = document.createElement('audio');
   v.muted = true; v.loop = true; v.preload = 'auto';
-  v.style.cssText = 'position:fixed;width:1px;height:1px;left:-20px;top:-20px;opacity:0;pointer-events:none';
+  v.setAttribute('playsinline', '');
+  v.style.cssText = 'position:fixed;width:1px;height:1px;left:0;top:0;opacity:0.01;pointer-events:none';
   /* 记一下正在 seek，避免每 700ms 重复下发 currentTime 把播放打断 */
   v.addEventListener('seeking', () => { v._seeking = true; });
   v.addEventListener('seeked', () => { v._seeking = false; });
@@ -8661,7 +8663,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v73 声音兜底</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v74 声轨改音频</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8675,7 +8677,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v73 声音兜底';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v74 声轨改音频';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -8925,7 +8927,8 @@ if ('serviceWorker' in navigator) {
                })() +
                ' vx=' + (_v ? (vxLive + 1) + ( _v.paused ? 'p' : 'r' ) + 'vol' + (_v.volume || 0).toFixed(1) +
                  'mu' + (_v.muted ? 1 : 0) + 'rs' + (_v.readyState || 0) +
-                 'er' + ((_v.error && _v.error.code) || 0) + (window.__inGesture ? 'g' : '') : '0') + ' ';
+                 'er' + ((_v.error && _v.error.code) || 0) + (window.__inGesture ? 'g' : '') +
+                 'e' + ((_v.tagName || '').toLowerCase() === 'audio' ? 'a' : 'v') : '0') + ' ';
     ss.forEach(function(s, i){
       var m = s.media;
       if (!m) return;
@@ -9795,7 +9798,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v73';
+  window.__PL_VER = 'v74';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
