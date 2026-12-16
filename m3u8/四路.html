@@ -1235,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 09:20 回滚 v82';
+const APP_BUILD = '2026-12-17 09:35 声轨用 video';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3171,7 +3171,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v83 回滚 v82';
+      t.textContent = '344553 + v84 声轨用 video';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4087,13 +4087,16 @@ function reArmVoice(){
   } catch (e) { return false; }
 }
 function mkVoiceEl(){
-  /* 用 <audio> 而不是 <video>：
-     iOS 对"看不见的 <video>"很苛刻（尺寸 1px、挪到视口外、opacity:0 都可能让它只解码不出声），
-     而 <audio> 本来就不需要被看见，音频输出最稳。顺带还省掉一路视频解码。
-     位置仍留在视口内，不给自己留"离屏"的把柄。 */
-  var v = document.createElement('audio');
-  v.muted = true; v.loop = true; v.preload = 'auto';
+  /* 用 <video> 承载声轨：iOS 上 <audio> 播 HLS 只肯缓冲一点点
+     （日志里 readyState 长期卡在 2、时间不前进，听起来就是断断续续甚至没声），
+     而 <video> 播 HLS 是系统支持最完整的一条路。
+     位置仍留在视口内 1px、几乎全透明，既有画面上下文、又不挡操作。 */
+  var v = document.createElement('video');
+  v.playsInline = true;
   v.setAttribute('playsinline', '');
+  v.setAttribute('webkit-playsinline', '');
+  v.muted = true; v.loop = true; v.preload = 'auto';
+  v.setAttribute('disablepictureinpicture', '');
   v.style.cssText = 'position:fixed;width:1px;height:1px;left:0;top:0;opacity:0.01;pointer-events:none';
   /* 记一下正在 seek，避免每 700ms 重复下发 currentTime 把播放打断 */
   v.addEventListener('seeking', () => { v._seeking = true; });
@@ -4349,7 +4352,7 @@ setInterval(function(){
     var ctt = cur.currentTime || 0;
     if (cur._sT === undefined || Math.abs(ctt - cur._sT) > 0.04){
       cur._sT = ctt; cur._sStamp = nowV;
-    } else if (nowV - (cur._sStamp || 0) > 3000 && !s.media.paused){
+    } else if (nowV - (cur._sStamp || 0) > 6000 && !s.media.paused && !cur._seeking && (cur.readyState || 0) >= 3){
       var mtFix = s.media.currentTime || 0;
       try { cur.currentTime = mtFix; } catch (e) {}
       var pFix = cur.play(); if (pFix && pFix.catch) pFix.catch(function(){});
@@ -8781,7 +8784,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v83 回滚 v82</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v84 声轨用 video</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8795,7 +8798,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v83 回滚 v82';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v84 声轨用 video';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9918,7 +9921,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v83';
+  window.__PL_VER = 'v84';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
