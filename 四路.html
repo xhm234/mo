@@ -1199,6 +1199,19 @@ const IS_IOS = (function () {
 })();
 if (IS_IOS) document.documentElement.classList.add('ios');
 
+/* 弱网判定：用来决定"预缓冲攒多少"。弱网下攒 30 秒等于白白下几十 MB，
+   而且一卡就要把这些白攒的全丢掉，所以弱网只留 10 秒左右。 */
+function isWeakNet(){
+  try {
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c) return false;
+    var et = String(c.effectiveType || '');
+    if (/slow-2g|2g|3g/.test(et)) return true;
+    if (typeof c.downlink === 'number' && c.downlink > 0 && c.downlink < 2) return true;
+  } catch (e) {}
+  return false;
+}
+
 const state = {
   slots: [],
   activeSlot: null,
@@ -1222,7 +1235,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-16 20:10 安卓画面出声';
+const APP_BUILD = '2026-12-16 21:50 断点续拉';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2565,7 +2578,7 @@ class Slot {
   _destroyHls() {
     if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
   }
-  _attachHls(media, url) {
+  _attachHls(media, url, startAt) {
     this._destroyHls();
     const Hls = window.Hls;
     if (!Hls || !Hls.isSupported()) return false;
@@ -2576,12 +2589,24 @@ class Slot {
     this._hlsWarned = '';
     this._hlsTriedDirect = false;
     this._hlsCurSrc = src;
+    /* 起始位置：往前留 2 秒余量，避免刚好卡在关键帧前面还要多等一次。
+       以前这里完全没有起始位置，hls.js 会从清单第一个分片开始拉，
+       拿到时长后才靠 loadedmetadata 里的 seek 跳走 —— 前面拉的全白费。 */
+    const st = (typeof startAt === 'number' && isFinite(startAt) && startAt > 1)
+      ? Math.max(0, startAt - 2) : -1;
+    this._hlsStart = st;
+    this._hlsStarted = false;
+    const weak = isWeakNet();
     try {
       const h = new Hls({
-        maxBufferLength: 30,
-        maxMaxBufferLength: 60,
-        backBufferLength: 30,
+        maxBufferLength: weak ? 12 : 30,
+        maxMaxBufferLength: weak ? 24 : 60,
+        backBufferLength: 20,
         enableWorker: true,
+        /* 自己控制起播时机：清单解析完再用 startLoad(断点) 起，
+           这样绝不会先按 0 秒拉一遍 */
+        autoStartLoad: false,
+        startPosition: st,
         manifestLoadingTimeOut: 12000,
         manifestLoadingMaxRetry: 3,
         levelLoadingMaxRetry: 4,
@@ -2592,10 +2617,22 @@ class Slot {
       h.on(Hls.Events.MANIFEST_PARSED, () => {
         if (this.media !== media) return;
         this._hlsWarned = '';
-        /* 清单解析完再起播：比一挂上就 play 稳，不会被当成"暂无数据" */
+        this._hlsStarted = true;
+        /* 清单解析完再起播：比一挂上就 play 稳，不会被当成"暂无数据"；
+           起播位置直接给断点，分片就从这里开始拉 */
+        try { h.startLoad(st); } catch (e) {}
         const p = media.play();
         if (p && p.catch) p.catch(() => {});
       });
+      /* 兜底：个别源清单解析事件迟迟不来，4 秒后自己起播，不能一直空等 */
+      setTimeout(() => {
+        try {
+          if (this.hls !== h || this._hlsStarted) return;
+          this._hlsStarted = true;
+          h.startLoad(st);
+        } catch (e) {}
+      }, 4000);
+      h.on(Hls.Events.FRAG_LOADED, () => { this._hlsRetry = 0; this._hlsWarned = ''; });
       h.on(Hls.Events.ERROR, (evt, data) => { this._onHlsError(data, media, url); });
       h.attachMedia(media);
       h.loadSource(src);
@@ -2634,12 +2671,30 @@ class Slot {
       toast('中转代理不可用，已退回直连');
       return;
     }
-    /* 网络抖动：重新 loadSource（只 startLoad 不会重新拉清单，等于没重试） */
+    /* 网络错误：按代价从低到高恢复，绝不一上来就整路重建。
+       ① 分片级失败（清单还在）：startLoad() 续拉 —— 清单、缓冲、解码器全不动
+       ② 清单级失败（清单可能失效）：重拉清单，但用断点起播，不回头拉前面的分片
+       ③ 两次都救不回来才判死 */
     if (type === Hls.ErrorTypes.NETWORK_ERROR && this._hlsRetry < 2) {
       this._hlsRetry++;
       const n = this._hlsRetry;
+      const d = String((data && data.details) || '');
+      const isFrag = /frag/i.test(d);
+      const t = (media && isFinite(media.currentTime) && media.currentTime > 1) ? media.currentTime : 0;
+      const pos = t > 1 ? Math.max(0, t - 2) : -1;
       setTimeout(() => {
-        try { if (!this.hls) return; this.hls.loadSource(this._hlsCurSrc || url); this.hls.startLoad(); } catch (e) {}
+        try {
+          if (!this.hls) return;
+          if (isFrag && n === 1) {
+            /* 续拉：只补缺的那一段，几乎不产生额外流量 */
+            this.hls.startLoad(pos);
+            vlg('HLS 续拉 t=' + Math.round(pos < 0 ? 0 : pos));
+            return;
+          }
+          this.hls.loadSource(this._hlsCurSrc || url);
+          this.hls.startLoad(pos);
+          vlg('HLS 重连 t=' + Math.round(pos < 0 ? 0 : pos));
+        } catch (e) {}
       }, 800 * n);
       return;
     }
@@ -2707,7 +2762,7 @@ class Slot {
       this._localBlobs = (o.localBlobs || []).slice();
       if (this.hls) { try { this.hls.destroy(); } catch (e) {} this.hls = null; }
       if (window.Hls && window.Hls.isSupported()) {
-        if (!this._attachHls(media, hlsUrl)) { this._dropLocalBlobs(); return; }
+        if (!this._attachHls(media, hlsUrl, startAt)) { this._dropLocalBlobs(); return; }
       } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
         media.src = hlsUrl;
       } else if (typeof window.__ensureHls === 'function') {
@@ -2719,7 +2774,7 @@ class Slot {
           if (self._hlsUrl !== hlsUrl) return;
           if (self.media && self.media !== media) return;
           if (ok && window.Hls && window.Hls.isSupported()) {
-            if (self._attachHls(media, hlsUrl)) {
+            if (self._attachHls(media, hlsUrl, startAt)) {
               const p2 = media.play();
               if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
             } else { self._dropLocalBlobs(); }
@@ -2737,7 +2792,7 @@ class Slot {
       this.srcUrl = url;
       if (CONFIG.HLS_RE.test(url)) {
         if (window.Hls && window.Hls.isSupported()) {
-          if (!this._attachHls(media, url)) return;
+          if (!this._attachHls(media, url, startAt)) return;
         } else if (media.canPlayType('application/vnd.apple.mpegurl')) {
           /* iOS Safari：原生解析 HLS；配了中转就走中转（原生同样会跟随改写后的分片地址） */
           media.src = this._hlsSrc(url);
@@ -2748,7 +2803,7 @@ class Slot {
           window.__ensureHls().then(ok => {
             if (self.media !== media) return;
             if (ok && window.Hls && window.Hls.isSupported()) {
-              if (self._attachHls(media, url)) {
+              if (self._attachHls(media, url, startAt)) {
                 const p2 = media.play();
                 if (p2 && typeof p2.then === 'function') p2.catch(() => {});
               }
@@ -3094,7 +3149,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v76 安卓画面出声';
+      t.textContent = '344553 + v77 断点续拉';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8687,7 +8742,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v76 安卓画面出声</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v77 断点续拉</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -8701,7 +8756,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v76 安卓画面出声';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v77 断点续拉';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9824,7 +9879,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v76';
+  window.__PL_VER = 'v77';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
