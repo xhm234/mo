@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Video player">
 <!-- 刻意不挂 manifest：一旦有了 manifest，iOS 就按它的 display(standalone) 算视口，
      会把状态栏那 59pt 从画布扣掉。去掉之后退回按 apple-mobile-web-app-capable 处理。 -->
-<link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="https://xhm234.github.io/mo/icon-voice-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="https://xhm234.github.io/mo/icon-192.png">
 <title>分屏播放器</title>
 <style>
@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 10:20 语音版 v1';
+const APP_BUILD = '2026-12-18 15:20 语音版 v2';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3278,7 +3278,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v1';
+      t.textContent = '344553 语音版 v2';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9098,9 +9098,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__segEditor = { open: openEditor, close: closeEditor };
 })();
 </script>
-<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
+<style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 26px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v1</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v2</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9114,7 +9114,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v1';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v2';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9224,7 +9224,7 @@ if ('serviceWorker' in navigator) {
 <style>
 /* 原来贴右上角，正好压住第一格的「更多」按钮，点不到只能去换布局。
    挪到顶部正中：每格的动作条中间本来就是空的（音量在左、更多在右），不再挡任何按钮 */
-#lgBtn{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 30px);z-index:9998;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:6px}
+#lgBtn{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9998;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:5px 9px;border-radius:6px}
 #lgBox{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.94);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px)}
 #lgBox.show{display:flex}
 #lgText{flex:1;background:#070707;color:#7ef;border:1px solid #2f2f2f;border-radius:6px;font:10px/1.45 ui-monospace,monospace;padding:8px;white-space:pre;overflow:auto;-webkit-user-select:text;user-select:text}
@@ -10239,7 +10239,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v1';
+  window.__PL_VER = 'voice-v2';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
