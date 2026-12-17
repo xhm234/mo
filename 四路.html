@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 02:05 从头归零';
+const APP_BUILD = '2026-12-18 03:10 原位五次';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3278,7 +3278,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v97 从头归零';
+      t.textContent = '344553 + v98 原位五次';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4892,12 +4892,14 @@ function reviveOne(s, tag, force){
         try { toast('第' + idx + '路一直没起来，网络恢复后点「更多 → 刷新」'); } catch (e) {}
         return false;
       }
-      /* 每次都在同一个位置附近倒下：这个点的分片多半本身有问题，
-         不用等满 8 次，第三次就改从头，省时间 */
+      /* 每次都在同一个位置附近倒下：这个点的分片多半本身有问题，早点改从头。
+         但原位重试也不能太急：同一网络下别的路随便拉都能读，说明网是通的，
+         这一路偶尔只是某个分片来得慢。给到第 5 次（约 45 秒）再改从头，
+         比 27 秒更熬得住；位置只要前进过，计数就会归零重来 */
       const samePos = (s._rvLastPos != null && Math.abs(t - s._rvLastPos) < 3);
       s._rvSamePos = samePos ? (s._rvSamePos || 0) + 1 : 0;
       s._rvLastPos = t;
-      const fromStart = (s._rvCount > 8) || (s._rvSamePos >= 3);
+      const fromStart = (s._rvCount > 8) || (s._rvSamePos >= 5);
       try {
         if (s.hardRecover(fromStart ? 0 : (t > 1 ? t - 0.5 : 0))){
           vlg('冷恢复 L' + idx + ' ' + (fromStart ? '从头重挂' : '就地重挂')
@@ -9098,7 +9100,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v97 从头归零</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v98 原位五次</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9112,7 +9114,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v97 从头归零';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v98 原位五次';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10237,7 +10239,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v97';
+  window.__PL_VER = 'v98';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
