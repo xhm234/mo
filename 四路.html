@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-17 19:05 撤跳变拉回';
+const APP_BUILD = '2026-12-17 20:10 十次后停手';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3269,7 +3269,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v94 撤跳变拉回';
+      t.textContent = '344553 + v95 十次后停手';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4696,7 +4696,12 @@ setInterval(() => {
          本地文件踢一下只是微调播放位置，没有这个代价，保持原样。 */
       if (now - r.at > 2500 && !isNetSlot(s)) { try { s.media.currentTime = s.media.currentTime + 0.08; } catch (e) {} }
       if (now - r.at > 2500) r.at = now;
-    } else { r.t = s.media.currentTime; r.at = now; }
+    } else {
+      r.t = s.media.currentTime; r.at = now;
+      /* 画面真的在走了（有元数据、时间在前进）→ 这轮自愈结束，计数清零，
+         下次再卡住重新从第 1 次数起 */
+      if (s._rvCount && (s.media.readyState || 0) >= 2){ s._rvCount = 0; s._rvGiveUp = 0; }
+    }
     _tw.set(s, r);
     /* 位置顺手记在槽位上：断网 / 报错后 media.currentTime 会被清零，这份记录是断点的唯一依据 */
     if (!s.media.paused && (s.media.currentTime || 0) > 0.5) s._lastT = s.media.currentTime;
@@ -4847,11 +4852,24 @@ function reviveOne(s, tag){
        网络流一律整路重建，位置直接从断点给，分片也只从这儿开始拉。
        重建有代价，8 秒内不重复来第二次。 */
     if (isNetSlot(s) && s.srcUrl){
-      if (s._rvAt && Date.now() - s._rvAt < 8000) return false;   /* 刚救过，等它自己起来，别再动它 */
+      if (s._rvGiveUp) return false;                              /* 连试十次没起来，交给手动刷新 */
+      if (s._rvAt && Date.now() - s._rvAt < 8000) return false;   /* 8 秒一次，给它自己起来的余地 */
       s._rvAt = Date.now();
+      s._rvCount = (s._rvCount || 0) + 1;
+      /* 前 8 次从断点续（约一分钟，够熬过网络波动），第 9、10 次改从头 ——
+         断点那段分片本身坏了的时候，只有从头才救得回来。
+         十次都不行就别再空转：每 8 秒重建一次既耗流量又发热，改成等你点刷新 */
+      if (s._rvCount > 10){
+        s._rvGiveUp = 1;
+        try { vlg('L' + idx + ' 连试 10 次未起，停止自动，等手动刷新'); } catch (e) {}
+        try { toast('第' + idx + '路一直没起来，网络恢复后点「更多 → 刷新」'); } catch (e) {}
+        return false;
+      }
+      const fromStart = s._rvCount > 8;
       try {
-        if (s.hardRecover(t > 1 ? t - 0.5 : 0)){
-          vlg('冷恢复 L' + idx + ' 就地重挂 回 ' + t.toFixed(1) + 's（' + tag + '）');
+        if (s.hardRecover(fromStart ? 0 : (t > 1 ? t - 0.5 : 0))){
+          vlg('冷恢复 L' + idx + ' ' + (fromStart ? '从头重挂' : '就地重挂')
+              + ' 第' + s._rvCount + '/10' + (fromStart ? '' : ' 回 ' + t.toFixed(1) + 's') + '（' + tag + '）');
           return true;
         }
       } catch (e) {}
@@ -5008,7 +5026,7 @@ function reloadSlot(slot) {
      试过只做"续拉"（stopLoad + startLoad(断点)），日志里 200.8 秒那次刷完
      画面停在原处二十秒不动 —— hls.js 的续拉不会动元素自己的时间轴，
      缓冲一旦被丢掉就卡住，必须连解码器和位置一起重来。 */
-  slot._rvAt = 0; slot._rs0At = 0;
+  slot._rvAt = 0; slot._rs0At = 0; slot._rvCount = 0; slot._rvGiveUp = 0;
   if (slot.hardRecover && slot.hardRecover(startAt)){
     vlg('刷新 L' + (slot.index + 1) + (startAt > 0 ? ' 就地重挂 回 ' + startAt.toFixed(1) + 's' : ' 就地重挂 从头'));
     toast(startAt > 0 ? ('已从 ' + fmt(startAt) + ' 继续拉取') : '已刷新这一路');
@@ -9043,7 +9061,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v94 撤跳变拉回</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v95 十次后停手</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9057,7 +9075,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v94 撤跳变拉回';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v95 十次后停手';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10182,7 +10200,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v94';
+  window.__PL_VER = 'v95';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
