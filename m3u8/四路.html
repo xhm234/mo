@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 01:20 卡住也管';
+const APP_BUILD = '2026-12-18 02:05 从头归零';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -2666,6 +2666,15 @@ class Slot {
       const seekBack = function(){ try { if (Math.abs((m.currentTime || 0) - pos) > 0.4) m.currentTime = pos; } catch (e) {} };
       try { m.addEventListener('loadedmetadata', seekBack, { once: true }); } catch (e) {}
       setTimeout(seekBack, 1600);
+    } else {
+      /* 从头就是要真的从 0 开始：只清 src + load() 在 iOS 上不会把 currentTime 归零，
+         元素还停在原位置，hls 却从 0 拉，两边对不上，于是永远 rs=1 卡着
+         （日志里"从头重挂"之后 t 仍是 1047.6，就是这么来的）。 */
+      const toZero = function(){ try { if ((m.currentTime || 0) > 0.5) m.currentTime = 0; } catch (e) {} };
+      this._lastT = 0; this._rvSamePos = 0;
+      try { m.addEventListener('loadedmetadata', toZero, { once: true }); } catch (e) {}
+      setTimeout(toZero, 60);
+      setTimeout(toZero, 400);
     }
     const p = m.play(); if (p && p.catch) p.catch(() => {});
     return true;
@@ -3269,7 +3278,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v96 卡住也管';
+      t.textContent = '344553 + v97 从头归零';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4716,7 +4725,7 @@ setInterval(() => {
     if (isNetSlot(s) && !s.media.paused && !s.media.error){
       const _c0 = s.media.currentTime || 0;
       if (s._frzT == null || Math.abs(_c0 - s._frzT) > 0.04){ s._frzT = _c0; s._frzAt = now; }
-      else if (now - (s._frzAt || now) > 6000){ s._frzAt = now; try { reviveOne(s, '长时间不动'); } catch (e) {} }
+      else if (now - (s._frzAt || now) > 6000){ s._frzAt = now; try { reviveOne(s, '长时间不动', true); } catch (e) {} }
     } else { s._frzT = null; s._frzAt = 0; }
     /* 位置顺手记在槽位上：断网 / 报错后 media.currentTime 会被清零，这份记录是断点的唯一依据 */
     if (!s.media.paused && (s.media.currentTime || 0) > 0.5) s._lastT = s.media.currentTime;
@@ -4852,12 +4861,15 @@ document.addEventListener('pointerdown', () => {
      · 热恢复 —— 还有缓冲，直接 play 就行；
      · 冷恢复 —— 解码器被收走了，重新 load 建解码器，再回到原来看到的位置。
    连查三次（立即 / 1.2 秒 / 3 秒），因为系统有时是延迟才把媒体控制权还回来。 */
-function reviveOne(s, tag){
+function reviveOne(s, tag, force){
   var m = s && s.media;
   if (!m || s._thr) return false;
   var src = m.currentSrc || m.src || '';
   if (!src) return false;
-  var dead = (m.readyState === 0) || !!m.error;
+  /* force：巡检确认"时间长时间不动"时用。光看 readyState 会把 rs=1/2 的卡死
+     当成"还没死"直接放过 —— 日志里 L2 从 194 秒到 474 秒 rs=1 干等，
+     每次调用都在这里 return false，等于没管 */
+  var dead = !!force || (m.readyState === 0) || !!m.error;
   var idx = (state.slots || []).indexOf(s) + 1;
   if (dead){
     /* media.currentTime 在报错后常被清零，优先用槽位上记着的位置 */
@@ -9086,7 +9098,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v96 卡住也管</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v97 从头归零</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9100,7 +9112,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v96 卡住也管';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v97 从头归零';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10225,7 +10237,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v96';
+  window.__PL_VER = 'v97';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
