@@ -1240,7 +1240,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 16:10 语音版 v3';
+const APP_BUILD = '2026-12-18 16:50 语音版 v4';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3217,7 +3217,10 @@ class Slot {
     /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
        槽位只用 .fs 铺满可视区 —— 安卓 Chrome / 桌面能隐藏地址栏，iOS 自动退化为纯 CSS 铺满 */
     const target = document.documentElement;
-    const req = target.requestFullscreen || target.webkitRequestFullscreen || target.webkitRequestFullScreen;
+    /* 语音版：只用 CSS 铺满，不再向系统要真全屏。iOS 上新版 Safari 会真接管整屏，
+       把悬浮工具条和语音条一起盖住，反而没用了 */
+    const req = window.__noSystemFs ? null
+      : (target.requestFullscreen || target.webkitRequestFullscreen || target.webkitRequestFullScreen);
     if (req) {
       try {
         const p = req.call(target, { navigationUI: 'hide' });
@@ -3278,7 +3281,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v3';
+      t.textContent = '344553 语音版 v4';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9100,7 +9103,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v3</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v4</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9114,7 +9117,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v3';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v4';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10239,7 +10242,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v3';
+  window.__PL_VER = 'voice-v4';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10544,8 +10547,8 @@ if ('serviceWorker' in navigator) {
       display:grid;grid-template-columns:repeat(6,1fr);gap:1px;padding:1px 2px;
       background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 #vbar button{all:unset;display:flex;align-items:center;justify-content:center;
-      height:24px;border-radius:4px;font:600 9.5px/1 -apple-system,sans-serif;
-      color:rgba(255,255,255,.62);background:rgba(255,255,255,.06);text-align:center;white-space:nowrap}
+      height:24px;border-radius:4px;font:600 10.5px/1 -apple-system,sans-serif;
+      color:rgba(255,255,255,.66);background:rgba(255,255,255,.06);text-align:center;white-space:nowrap}
 #vbar button:active{background:rgba(120,200,255,.45);color:#000}
 #vbar.off{display:none}
 </style>
@@ -10560,29 +10563,31 @@ if ('serviceWorker' in navigator) {
 (function(){
   const bar = document.getElementById('vbar');
   if (!bar) return;
+  window.__noSystemFs = true;
+
   const CMD = [
-    { label:'播放全部',   run:() => { const b=document.getElementById('bPlay'); if(b) b.click(); } },
-    { label:'暂停全部',   run:() => { const b=document.getElementById('bPause'); if(b) b.click(); } },
-    { label:'上一路',     run:() => window.voiceStep(-1) },
-    { label:'下一路',     run:() => window.voiceStep(1) },
-    { label:'网格播放',   run:() => {
+    { label:'播放', run:() => { const b=document.getElementById('bPlay'); if(b) b.click(); } },
+    { label:'暂停', run:() => { const b=document.getElementById('bPause'); if(b) b.click(); } },
+    { label:'上路', run:() => window.voiceStep(-1) },
+    { label:'下路', run:() => window.voiceStep(1) },
+    { label:'网格', run:() => {
         /* 已经在主次里就先退出来，才是"网格"；否则点主次等于进主次，语义相反 */
         const inMm = (function(){ try { return !!(window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active()); } catch(e){ return false; } })();
         const b=document.getElementById('bMode'); if (b && inMm) b.click();
       } },
-    { label:'主次播放',   run:() => { const b=document.getElementById('bMode'); if(b) b.click(); } },
-    { label:'全屏',       run:() => { const b=document.getElementById('bFull'); if(b) b.click(); } },
-    { label:'退出全屏',   run:() => {
+    { label:'主次', run:() => { const b=document.getElementById('bMode'); if(b) b.click(); } },
+    { label:'全屏', run:() => { const b=document.getElementById('bFull'); if(b) b.click(); } },
+    { label:'还原', run:() => {
         const fs = document.querySelector('.slot.fs');
         const b=document.getElementById('bFull'); if (fs && b) b.click();
       } },
-    { label:'刷新这一路', run:() => {
+    { label:'刷新', run:() => {
         const sl = state.activeSlot || state.soloSlot;
         if (sl) { try { reloadSlot(sl); } catch(e){} } else if (window.__lg) window.__lg('语音 刷新：没有选中路');
       } },
-    { label:'播放列表',   run:() => { const b=document.getElementById('bList'); if(b) b.click(); } },
-    { label:'全部静音',   run:() => { const b=document.getElementById('bMute'); if(b) b.click(); } },
-    { label:'关闭这一路', run:() => { const b=document.getElementById('bClose'); if(b) b.click(); } }
+    { label:'列表', run:() => { const b=document.getElementById('bList'); if(b) b.click(); } },
+    { label:'静音', run:() => { const b=document.getElementById('bMute'); if(b) b.click(); } },
+    { label:'关掉', run:() => { const b=document.getElementById('bClose'); if(b) b.click(); } }
   ];
   CMD.forEach(function(c){
     const b = document.createElement('button');
