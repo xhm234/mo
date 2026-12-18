@@ -215,6 +215,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 /* 主工具条：4 秒无操作就整条渐隐（任何模式、任何窗口都一样），点一下画面再出来 */
 /* 渐隐但保持可点：手机没有 hover，pointer-events:none 会把第一下点击吃掉，
    表现就是"点静音/暂停没反应"（以前只有桌面 :hover 能救回来） */
+/* 列表层 z-index 14000 会整块盖住主工具条，列表打开时把工具条提到它上面 */
+body.plOn .bottom-bar{z-index:14050}
 .bottom-bar.idle{opacity:0}
 .bottom-bar.idle:hover,.bottom-bar.idle:focus{opacity:1}
 
@@ -6457,6 +6459,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
   const bMode = document.getElementById('bMode');
   if (bMode) bMode.addEventListener('click', () => {
+    /* 列表盖在上面时先关掉列表，否则切了模式也看不见 */
+    try {
+      const pll = document.getElementById('plLayer');
+      if (pll && pll.classList.contains('show')) { pll.classList.remove('show'); document.body.classList.remove('plOn'); }
+    } catch (e) {}
     if (root.classList.contains('show')) suspendMM();
     else if (mmSuspended && mmState.videos.length) resumeMM();
     else enterMM();
@@ -9572,7 +9579,7 @@ if ('serviceWorker' in navigator) {
   display:flex;align-items:center;justify-content:center;border:1px solid #ffffff2e}
 #plCenter button:active{transform:scale(.9);background:#000000c9}
 #plToggle{width:64px;height:64px;font-size:22px;background:#ffffff26}
-#plBottom{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);
+#plBottom{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 88px);
   background:linear-gradient(#00000000,#000000e0 42%);transition:opacity .22s ease}
 .pl-line{display:flex;align-items:center;gap:10px}
 .pl-line span{flex:0 0 auto;color:#dfe0e4;font:600 11px/1 ui-monospace,monospace;
@@ -9649,8 +9656,8 @@ if ('serviceWorker' in navigator) {
   <div id="plDim"></div>
   <div id="plTop">
     <button id="plClose">关闭</button>
-    <button id="plGrid">网格</button>
-    <button id="plMM">主次</button>
+    <button id="plGrid" aria-label="切到网格">网格</button>
+    <button id="plMM" aria-label="切到主次">主次</button>
     <div class="t" id="plTitle">播放列表</div>
     <button id="plMore" title="更多"><i></i><i></i><i></i></button>
   </div>
@@ -9678,8 +9685,8 @@ if ('serviceWorker' in navigator) {
     </div>
   </div>
   <div id="plModeBar">
-    <button id="plGrid2" aria-label="网格">网格</button>
-    <button id="plMM2" aria-label="主次">主次</button>
+    <button id="plGrid2" aria-label="切到网格">网格</button>
+    <button id="plMM2" aria-label="切到主次">主次</button>
   </div>
   <div id="plScrim"></div>
   <div id="plDrawer">
@@ -10171,6 +10178,13 @@ if ('serviceWorker' in navigator) {
   btnPlay.addEventListener('click', togglePlay);
   /* 列表里给两个出口：直接回网格 / 直接进主次。
      语音控制也是点这两个按钮，所以列表里"轻点 网格""轻点 主次"都能用 */
+  window.__plExitTo = function(mode){
+    try {
+      if (!layer.classList.contains('show')) return false;
+      leaveToListMode(mode === 'mm');
+      return true;
+    } catch (e) { return false; }
+  };
   function leaveToListMode(goMm){
     try {
       var c = document.getElementById('plClose');
@@ -10333,6 +10347,7 @@ if ('serviceWorker' in navigator) {
     if (open) return;
     open = true;
     layer.classList.add('show');
+    try { document.body.classList.add('plOn'); } catch (e) {}
     try { closeMenu(); } catch (e) {}
     stopOthers();
     renderList();
@@ -10348,7 +10363,7 @@ if ('serviceWorker' in navigator) {
     open = false;
     try { closeMenu(); } catch (e) {}
     layer.classList.remove('show');
-    layer.classList.remove('drawer');
+    try { document.body.classList.remove('plOn'); } catch (e) {}
     drawerOpen = false;
     clearTimeout(idleTimer);
     clearTimeout(drawerTimer);
@@ -10357,7 +10372,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v13';
+  window.__PL_VER = 'voice-v14';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10691,15 +10706,13 @@ if ('serviceWorker' in navigator) {
     { label:'上路', run:() => window.voiceStep(-1) },
     { label:'下路', run:() => window.voiceStep(1) },
     { label:'网格', run:() => {
-        const pl = document.getElementById('plLayer');
-        if (pl && pl.classList.contains('show')) { const g=document.getElementById('plGrid2')||document.getElementById('plGrid'); if (g) { g.click(); return; } }
+        if (window.__plExitTo && window.__plExitTo('grid')) return;
         /* 已经在主次里就先退出来，才是"网格"；否则点主次等于进主次，语义相反 */
         const inMm = (function(){ try { return !!(window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active()); } catch(e){ return false; } })();
         const b=document.getElementById('bMode'); if (b && inMm) b.click();
       } },
     { label:'主次', run:() => {
-        const pl = document.getElementById('plLayer');
-        if (pl && pl.classList.contains('show')) { const g=document.getElementById('plMM2')||document.getElementById('plMM'); if (g) { g.click(); return; } }
+        if (window.__plExitTo && window.__plExitTo('mm')) return;
         const b=document.getElementById('bMode'); if(b) b.click();
       } },
     { label:'全屏', run:() => { const b=document.getElementById('bFull'); if(b) b.click(); } },
