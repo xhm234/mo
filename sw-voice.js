@@ -1,7 +1,7 @@
 /* 语音版的离线缓存，单独一份，绝不碰 四路.html 的缓存（v98 已冻结）。
    同样是在线时先问服务器（3 秒超时），离线直接用本地副本，网慢才吃本地副本。 */
 
-const CACHE = 'si4lu-voice-v25';
+const CACHE = 'si4lu-voice-v26';
 const CORE = [
   '/mo/四路-语音版.html',
   '/mo/m3u8/四路-语音版.html'
