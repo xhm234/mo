@@ -1247,7 +1247,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v17';
+const APP_BUILD = '2026-12-19 03:55 语音版 v18';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3334,7 +3334,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v17';
+      t.textContent = '344553 语音版 v18';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9227,7 +9227,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v17</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v18</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9241,7 +9241,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v17';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v18';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9597,13 +9597,6 @@ if ('serviceWorker' in navigator) {
 #plLayer{position:fixed;inset:0;z-index:14000;background:#000;display:none;overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #plLayer.show{display:block}
-#plModeBar{position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 104px);
-  z-index:7;display:flex;flex-direction:column;gap:8px}
-#plModeBar button{border:0;border-radius:10px;background:#ffffff33;color:#fff;
-  font:700 12px/1 -apple-system,sans-serif;padding:11px 13px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-#plModeBar button:active{background:#b06bff}
-/* 主工具条已经在列表里可见，这组常驻按钮先藏起来；下个版本确认没问题就整段删除 */
-#plModeBar{display:none!important}
 #plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 #plDim{position:absolute;z-index:0;inset:0;background:#000;opacity:0;pointer-events:none}
 #plTop{position:absolute;z-index:3;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
@@ -9654,7 +9647,9 @@ if ('serviceWorker' in navigator) {
 #plLayer.idle #plMenu{display:none}
 #plScrim{position:absolute;z-index:1;inset:0;background:#000000a6;opacity:0;pointer-events:none;transition:opacity .22s ease}
 #plLayer.drawer #plScrim{opacity:1;pointer-events:auto}
-#plDrawer{position:absolute;z-index:50;top:0;right:0;bottom:0;pointer-events:auto;width:79%;max-width:340px;background:#0c0c0ff7;
+/* 抽屉做半透明：拉出来时能看清后面的画面，只留一层浅磨砂保证字看得清 */
+#plDrawer{position:absolute;z-index:50;top:0;right:0;bottom:0;pointer-events:auto;width:79%;max-width:340px;
+  background:rgba(10,10,14,.55);-webkit-backdrop-filter:blur(3px) saturate(1.1);backdrop-filter:blur(3px) saturate(1.1);
   border-left:1px solid #ffffff14;display:none;flex-direction:column;
   padding:calc(env(safe-area-inset-top,0px) + 8px) 0 calc(env(safe-area-inset-bottom,0px) + 8px)}
 #plDrawer.open{display:flex}
@@ -9726,10 +9721,6 @@ if ('serviceWorker' in navigator) {
       <input id="plSeek" type="range" min="0" max="1000" step="1" value="0">
       <span id="plDur">0:00</span>
     </div>
-  </div>
-  <div id="plModeBar">
-    <button id="plGrid2" aria-label="切到网格">网格</button>
-    <button id="plMM2" aria-label="切到主次">主次</button>
   </div>
   <div id="plScrim"></div>
   <div id="plDrawer">
@@ -10242,11 +10233,11 @@ if ('serviceWorker' in navigator) {
       } catch (e) {}
     }, 60);
   }
-  ['plGrid','plGrid2'].forEach(function(id){
+  ['plGrid'].forEach(function(id){
     var b = document.getElementById(id);
     if (b) b.addEventListener('click', function(){ leaveToListMode(false); });
   });
-  ['plMM','plMM2'].forEach(function(id){
+  ['plMM'].forEach(function(id){
     var b = document.getElementById(id);
     if (b) b.addEventListener('click', function(){ leaveToListMode(true); });
   });
@@ -10415,7 +10406,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v17';
+  window.__PL_VER = 'voice-v18';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
