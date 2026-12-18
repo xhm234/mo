@@ -112,18 +112,18 @@ body.bg-blur-off .screen .bg-fill.on:not(.dead){opacity:0}
       画面才真正填满整屏。 */
 .slot.fs{height:100vh!important;bottom:auto}
 @supports (height:100lvh){.slot.fs{height:100lvh!important}}
-/* ==== 全屏画面缩放：默认完整显示（横版视频不再被裁掉上下），可手动切回铺满 ==== */
+/* ==== 全屏画面：默认铺满（横版视频占满屏），点右下角小药丸可切成完整显示 ==== */
 #fsFit{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);z-index:9998;
   display:none;border:1px solid rgba(255,255,255,.26);border-radius:999px;background:rgba(0,0,0,.44);
   color:#f0f0f3;font:600 12px/1 -apple-system,sans-serif;padding:9px 14px;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 body.fs-web #fsFit{display:block}
 #fsFit:active{background:rgba(176,107,255,.55)}
-body.fs-cover .slot.fs .screen video{object-fit:cover}
+body.fs-contain .slot.fs .screen video{object-fit:contain}
 
 
 /* 全屏按原比例完整显示，上下自然留空，左右不裁切；不做裁切也不做拉伸 */
-.slot.fs .screen video{object-fit:contain}
+.slot.fs .screen video{object-fit:cover}
 /* 全屏要"铺满整块屏"，不是"完整显示"：
    contain 在 393x852 的竖屏上会给 9:16 的片子留出上下各 76pt 黑边，
    看起来就是"没占满"。改成 cover 按高度铺满、左右各裁一点。 */
@@ -3316,7 +3316,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v103 画面完整';
+      t.textContent = '344553 + v104 全屏铺满';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9164,7 +9164,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v103 画面完整</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v104 全屏铺满</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9178,7 +9178,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v103 画面完整';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v104 全屏铺满';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10308,7 +10308,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v103';
+  window.__PL_VER = 'v104';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10604,12 +10604,12 @@ if ('serviceWorker' in navigator) {
 })();
 /* 全屏画面：默认按原比例完整显示；点右下角的小药丸在“铺满/完整”之间切换，选择会被记住 */
 (function(){
-  var KEY = 'fsFitCover.v1', cover = false;
+  var KEY = 'fsFitCover.v1', cover = true;
   var b = document.createElement('button');
   b.id = 'fsFit'; b.type = 'button'; b.textContent = '铺满';
   document.body.appendChild(b);
   function paint(){
-    try { document.body.classList.toggle('fs-cover', cover); } catch (e) {}
+    try { document.body.classList.toggle('fs-contain', !cover); } catch (e) {}
     b.textContent = cover ? '完整' : '铺满';
     try { localStorage.setItem(KEY, cover ? '1' : '0'); } catch (e) {}
   }
@@ -10618,7 +10618,7 @@ if ('serviceWorker' in navigator) {
     cover = !cover; paint();
     try { toast(cover ? '画面铺满（会裁边）' : '画面完整（留黑边）'); } catch (x) {}
   });
-  try { if (localStorage.getItem(KEY) === '1') cover = true; } catch (e) {}
+  try { if (localStorage.getItem(KEY) === '0') cover = false; } catch (e) {}
   paint();
 })();
 
