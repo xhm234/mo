@@ -192,8 +192,6 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .bottom-bar .icon-btn svg{width:22px;height:22px}
 .bottom-bar .icon-btn.off{color:#666}
 /* 系统全屏按钮：只在已经进了自绘全屏时露出，平时不占位置 */
-#bNative{display:none}
-body.fs-web #bNative{display:inline-flex;color:#4da3ff}
 
 /* 背景模糊调节面板：从底部工具条弹出，滑杆实时生效 */
 .blur-pop{
@@ -666,9 +664,6 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 
   <button class="icon-btn" id="bFull" title="全屏">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm16 0h-2V6h-3V4h5v5zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-5v-2h3z"/></svg>
-  </button>
-  <button class="icon-btn" id="bNative" title="系统全屏（铺满整屏）">
-    <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3V3zm2 2v14h14V5H5zm2 2h10v10H7V7z" fill-rule="evenodd"/></svg>
   </button>
   <button class="icon-btn" id="bClose" title="删除当前路">
     <svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H5V5h14v14zM7.41 6L6 7.41 10.59 12 6 16.59 7.41 18 12 13.41 16.59 18 18 16.59 13.41 12 18 7.41 16.59 6 12 10.59z"/></svg>
@@ -1242,7 +1237,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 02:30 语音版 v11';
+const APP_BUILD = '2026-12-19 03:10 语音版 v12';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3307,7 +3302,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v11';
+      t.textContent = '344553 语音版 v12';
       t.style.background = '';
       t.style.color = '';
     }
@@ -4135,19 +4130,7 @@ if ($('#bFull')) $('#bFull').onclick = toggleWebFullscreen;
 
 /* 系统全屏：把当前这一路交给 iOS 自己的播放器，和「照片」里看视频同一套容器，
    能盖住状态栏、从 0 铺到 852。代价是控件换成苹果原生的。 */
-if ($('#bNative')) $('#bNative').onclick = () => {
-  const s = fsCurrentSlot();
-  const m = s && s.media;
-  if (!m) { toast('当前这一路没有视频'); return; }
-  const fn = m.webkitEnterFullscreen || m.webkitEnterFullScreen || m.requestFullscreen;
-  if (!fn) { toast('这台设备不支持系统全屏'); return; }
-  try {
-    m.muted = false; m.volume = 1; m.playsInline = true;
-    (state.slots || []).forEach(x => { if (x !== s && x.media) x.media.muted = true; });
-    const p = m.play(); if (p && p.catch) p.catch(() => {});
-    fn.call(m);
-  } catch (e) { toast('系统全屏启动失败：' + (e && e.message || e)); }
-};
+/* 系统全屏（原生播放器）已移除：它会把整页接管，工具条和语音条都被盖住，退不出来 */
 document.addEventListener('webkitendfullscreen', () => {
   setTimeout(() => { (state.slots || []).forEach(s => { try { s.fitRotated(); } catch (e) {} }); }, 120);
 });
@@ -9186,7 +9169,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v11</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v12</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9200,7 +9183,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v11';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v12';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9648,6 +9631,8 @@ if ('serviceWorker' in navigator) {
   <div id="plDim"></div>
   <div id="plTop">
     <button id="plClose">关闭</button>
+    <button id="plGrid">网格</button>
+    <button id="plMM">主次</button>
     <div class="t" id="plTitle">播放列表</div>
     <button id="plMore" title="更多"><i></i><i></i><i></i></button>
   </div>
@@ -10162,6 +10147,27 @@ if ('serviceWorker' in navigator) {
   /* ---------- 按钮 ---------- */
   document.getElementById('plClose').addEventListener('click', function(){ close(); });
   btnPlay.addEventListener('click', togglePlay);
+  /* 列表里给两个出口：直接回网格 / 直接进主次。
+     语音控制也是点这两个按钮，所以列表里"轻点 网格""轻点 主次"都能用 */
+  function leaveToListMode(goMm){
+    try {
+      var c = document.getElementById('plClose');
+      if (c) c.click();
+    } catch (e) {}
+    setTimeout(function(){
+      try {
+        var bm = document.getElementById('bMode');
+        var mmOn = window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active();
+        if (goMm) { if (!mmOn && bm) bm.click(); }
+        else { if (mmOn && bm) bm.click(); }
+      } catch (e) {}
+    }, 60);
+  }
+  var _bg = document.getElementById('plGrid');
+  if (_bg) _bg.addEventListener('click', function(){ leaveToListMode(false); });
+  var _bm = document.getElementById('plMM');
+  if (_bm) _bm.addEventListener('click', function(){ leaveToListMode(true); });
+
   document.getElementById('plPrevC').addEventListener('click', function(){ playAt(cur - 1); });
   document.getElementById('plNextC').addEventListener('click', function(){ playAt(cur + 1); });
   document.getElementById('plScrim').addEventListener('click', function(){ closeDrawer(); });
@@ -10325,7 +10331,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v11';
+  window.__PL_VER = 'voice-v12';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10659,11 +10665,17 @@ if ('serviceWorker' in navigator) {
     { label:'上路', run:() => window.voiceStep(-1) },
     { label:'下路', run:() => window.voiceStep(1) },
     { label:'网格', run:() => {
+        const pl = document.getElementById('plLayer');
+        if (pl && pl.classList.contains('show')) { const g=document.getElementById('plGrid'); if (g) { g.click(); return; } }
         /* 已经在主次里就先退出来，才是"网格"；否则点主次等于进主次，语义相反 */
         const inMm = (function(){ try { return !!(window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active()); } catch(e){ return false; } })();
         const b=document.getElementById('bMode'); if (b && inMm) b.click();
       } },
-    { label:'主次', run:() => { const b=document.getElementById('bMode'); if(b) b.click(); } },
+    { label:'主次', run:() => {
+        const pl = document.getElementById('plLayer');
+        if (pl && pl.classList.contains('show')) { const g=document.getElementById('plMM'); if (g) { g.click(); return; } }
+        const b=document.getElementById('bMode'); if(b) b.click();
+      } },
     { label:'全屏', run:() => { const b=document.getElementById('bFull'); if(b) b.click(); } },
     { label:'还原', run:() => {
         const fs = document.querySelector('.slot.fs');
