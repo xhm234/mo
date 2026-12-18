@@ -1,7 +1,7 @@
 /* 语音版的离线缓存，单独一份，绝不碰 四路.html 的缓存（v98 已冻结）。
-   同样是网络优先（1.8 秒超时），网慢才吃本地副本。 */
+   同样是网络优先（6 秒超时，弱网也先问服务器），网慢才吃本地副本。 */
 
-const CACHE = 'si4lu-voice-v16';
+const CACHE = 'si4lu-voice-v17';
 const CORE = [
   '/mo/四路-语音版.html',
   '/mo/m3u8/四路-语音版.html'
@@ -40,11 +40,11 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {
-      const r = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(1800)]);
+      const r = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(6000)]);
       if (r && r.ok) c.put(req, r.clone()).catch(() => {});
       return r;
     } catch (err) {
-      const hit = await c.match(req, { ignoreSearch: true });
+      const hit = await c.match(req);
       if (hit) return hit;
       return fetch(req);
     }
