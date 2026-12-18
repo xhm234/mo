@@ -1258,7 +1258,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v25';
+const APP_BUILD = '2026-12-19 03:55 语音版 v26';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3345,7 +3345,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v25';
+      t.textContent = '344553 语音版 v26';
       t.style.background = '';
       t.style.color = '';
     }
@@ -6525,7 +6525,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     /* 列表盖在上面时先关掉列表，否则切了模式也看不见 */
     try {
       const pll = document.getElementById('plLayer');
-      if (pll && pll.classList.contains('show')) { pll.classList.remove('show'); document.body.classList.remove('plOn'); }
+      if (pll && pll.classList.contains('show')) {
+        /* 只能走 __plClose：只摘 show 类会把内部 open 标志留在 true，
+           之后 openPl 开头 if(open)return 就把「列表」按钮彻底锁死，再也打不开 */
+        if (window.__plClose) window.__plClose();
+        /* __plClose 在 open 标志为 false 时会直接 return，这里再兜一次显示态，别让列表压在网格上 */
+        const pll2 = document.getElementById('plLayer');
+        if (pll2 && pll2.classList.contains('show')) { pll2.classList.remove('show'); document.body.classList.remove('plOn'); }
+      }
     } catch (e) {}
     if (root.classList.contains('show')) suspendMM();
     else if (mmSuspended && mmState.videos.length) resumeMM();
@@ -6672,6 +6679,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   window.__mmCtl = {
     active() { return root.classList.contains('show'); },
     suspended() { return mmSuspended; },
+    /* 给列表开合用：进列表时挂起主次，出列表想回主次再唤醒 */
+    suspend() { try { if (root.classList.contains('show')) suspendMM(); return true; } catch (e) { return false; } },
+    resume() { try { if (mmSuspended && mmState.videos.length) { resumeMM(); return true; } } catch (e) {} return false; },
     main() { return mainSlot; },
     /* 全屏里左右滑：按主次候选表真回绕，返回切换后的主窗（切不动返回 null） */
     step(dir) {
@@ -9252,7 +9262,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v25</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v26</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9266,7 +9276,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v25';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v26';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10405,7 +10415,15 @@ if ('serviceWorker' in navigator) {
 
   /* ---------- 开关 ---------- */
   function openPl(){
+    /* 自愈：标志还留在 true 但列表其实已经不在屏幕上，就当没开过，否则按钮永久失效 */
+    if (open && !layer.classList.contains('show')) open = false;
     if (open) return;
+    /* 主次正在播就先挂起，否则列表和主次两路一起出声 */
+    try {
+      if (window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active() && window.__mmCtl.suspend) {
+        window.__mmCtl.suspend();
+      }
+    } catch (e) {}
     open = true;
     layer.classList.add('show');
     try { document.body.classList.add('plOn'); } catch (e) {}
@@ -10433,7 +10451,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v25';
+  window.__PL_VER = 'voice-v26';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10768,12 +10786,16 @@ if ('serviceWorker' in navigator) {
     { label:'下路', run:() => window.voiceStep(1) },
     { label:'网格', run:() => {
         if (window.__plExitTo && window.__plExitTo('grid')) return;
-        /* 已经在主次里就先退出来，才是"网格"；否则点主次等于进主次，语义相反 */
-        const inMm = (function(){ try { return !!(window.__mmCtl && window.__mmCtl.active && window.__mmCtl.active()); } catch(e){ return false; } })();
-        const b=document.getElementById('bMode'); if (b && inMm) b.click();
+        /* 已经在主次里就先退出来，才是"网格"。直连 __mmCtl.suspend，不再靠点按钮：
+           全屏层/列表层挡在前面时点不到键，语音说"网格"就会一点反应都没有 */
+        const mmc = window.__mmCtl;
+        if (mmc && mmc.active && mmc.active()) { if (mmc.suspend) mmc.suspend(); return; }
+        const b=document.getElementById('bMode'); if (b && mmc && mmc.suspended && mmc.suspended()) b.click();
       } },
     { label:'主次', run:() => {
         if (window.__plExitTo && window.__plExitTo('mm')) return;
+        const mmc = window.__mmCtl;
+        if (mmc && mmc.suspended && mmc.suspended() && mmc.resume && mmc.resume()) return;
         const b=document.getElementById('bMode'); if(b) b.click();
       } },
     { label:'全屏', run:() => { const b=document.getElementById('bFull'); if(b) b.click(); } },
