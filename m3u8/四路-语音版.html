@@ -1242,7 +1242,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 21:00 语音版 v9';
+const APP_BUILD = '2026-12-18 21:45 语音版 v10';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3307,7 +3307,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v9';
+      t.textContent = '344553 语音版 v10';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9150,7 +9150,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v9</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v10</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9164,7 +9164,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v9';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v10';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10289,7 +10289,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v9';
+  window.__PL_VER = 'voice-v10';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10695,6 +10695,59 @@ if ('serviceWorker' in navigator) {
     ['pointerdown','touchstart','click','keydown'].forEach(function(ev){
       document.addEventListener(ev, function(){ show(5000); }, { capture:true, passive:true });
     });
+    /* 可纵向拖动：按住条子上下挪，松手记住位置。
+       默认放在屏幕下三分之一，避开三种播放模式顶部的返回/关闭/设置按钮；
+       拖动范围锁在 [8, 底部工具条上方]，拖不到会盖住按钮或者拖没了的地方。 */
+    (function(){
+      let userTop = null;
+      try { const v = localStorage.getItem('vbarTop'); if (v !== null && isFinite(+v)) userTop = +v; } catch (e) {}
+      const barH = function(){ return bar.offsetHeight || 48; };
+      function maxTop(){ return Math.max(8, window.innerHeight - barH() - 62); }
+      function defaultTop(){ return Math.max(8, window.innerHeight - barH() - 118); }
+      function applyTop(y){
+        y = Math.max(8, Math.min(maxTop(), y));
+        bar.style.top = Math.round(y) + 'px';
+        return y;
+      }
+      function place(){
+        if (userTop !== null) applyTop(userTop);
+        else applyTop(defaultTop());
+      }
+      place();
+      /* 转屏 / 窗口尺寸变了，重新夹回可视范围，别停在看不见的地方 */
+      window.addEventListener('resize', function(){
+        if (userTop !== null) { applyTop(userTop); }
+        else { place(); }
+      });
+      window.addEventListener('orientationchange', function(){ setTimeout(place, 260); });
+
+      let drag = false, sy = 0, oy = 0, moved = false;
+      bar.addEventListener('pointerdown', function(e){
+        const r = bar.getBoundingClientRect();
+        drag = true; moved = false; sy = e.clientY; oy = r.top;
+        try { bar.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      bar.addEventListener('pointermove', function(e){
+        if (!drag) return;
+        const dy = e.clientY - sy;
+        if (!moved && Math.abs(dy) < 6) return;
+        moved = true;
+        applyTop(oy + dy);
+      });
+      const stop = function(){
+        if (!drag) return;
+        drag = false;
+        if (moved) {
+          userTop = applyTop(bar.getBoundingClientRect().top);
+          try { localStorage.setItem('vbarTop', String(Math.round(userTop))); } catch (e) {}
+        }
+      };
+      bar.addEventListener('pointerup', stop);
+      bar.addEventListener('pointercancel', stop);
+      /* 拖动那一下不要顺手执行命令 */
+      bar.addEventListener('click', function(e){ if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    })();
+
     /* 长按日志 1.5 秒：钉住常显，再长按回到自动。日志按钮没开的时候自然无效 */
     const lg = document.getElementById('lgBtn');
     if (lg) {
