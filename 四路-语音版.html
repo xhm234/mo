@@ -1242,7 +1242,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-18 20:10 语音版 v8';
+const APP_BUILD = '2026-12-18 21:00 语音版 v9';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3307,7 +3307,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v8';
+      t.textContent = '344553 语音版 v9';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9150,7 +9150,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v8</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v9</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9164,7 +9164,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v8';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v9';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10289,7 +10289,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v8';
+  window.__PL_VER = 'voice-v9';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10590,7 +10590,7 @@ if ('serviceWorker' in navigator) {
    为什么做成常驻的窄条：iOS 的「语音控制」是替用户点屏幕上的元素，
    元素必须在屏幕里、有可访问名称。藏成面板要先说"点 语音"才能进去，
    多一步就没意义了，所以常驻、做得很淡，不抢画面 */
-#vbar{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);z-index:9997;
+#vbar{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);z-index:14100;
       display:grid;grid-template-columns:repeat(6,1fr);gap:1px;padding:1px 2px;
       background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 #vbar button{all:unset;display:flex;align-items:center;justify-content:center;
@@ -10599,6 +10599,8 @@ if ('serviceWorker' in navigator) {
 #vbar button:active{background:rgba(120,200,255,.45);color:#000}
 #vbar.off{opacity:0;pointer-events:auto;background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #vbar.off button{background:transparent!important;color:transparent!important}
+/* 层级必须压过播放列表 #plLayer(14000)、日志 #lgBox(10000)、主次(55)、全屏(70)、工具条(75)，
+   否则面板一打开，语音控制能"看见"按钮但点下去落在面板上，命令像没生效 */
 /* 隐形不等于隐藏：opacity:0 的元素仍在可访问性树里，语音控制照样能按 aria-label 点中；
    display:none / visibility:hidden 会被移出，念了也没反应 */
 </style>
