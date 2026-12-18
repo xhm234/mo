@@ -1258,7 +1258,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v24';
+const APP_BUILD = '2026-12-19 03:55 语音版 v25';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3345,7 +3345,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v24';
+      t.textContent = '344553 语音版 v25';
       t.style.background = '';
       t.style.color = '';
     }
@@ -5631,6 +5631,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   function mountMain(slot) {
     if (!slot) return;
     ensureSlotLoaded(slot);
+    /* 4 秒还没解出画面就明说一句，别让人对着黑屏猜是不是坏了 */
+    try {
+      clearTimeout(slot._mmBootWarn);
+      slot._mmBootWarn = setTimeout(function(){
+        try {
+          if (mainSlot === slot && slot.media && slot.media.readyState < 2) {
+            toast('这一路没能起来：本地文件请用「添加 → 本地文件」再选一次');
+          }
+        } catch (e) {}
+      }, 4000);
+    } catch (e) {}
     mmState.videos.forEach(v => { if (v.slot) v.slot.el.style.display = 'none'; });
     if (mainSlot && mainSlot !== slot) detachEnded(mainSlot);
     slot.el.style.display = '';
@@ -6221,12 +6232,15 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       /* 优先用原始链接：本地文件是 blob:，无法在独立槽位复用，跳过而不是留空卡 */
       const url = s.srcUrl || s.objUrl || (s.media.currentSrc || '');
       if (!url) return;
-      if (/^blob:/i.test(url)) { skipped++; return; }
+      /* 本地 mp4（blob:）也能带进来：同一个 Blob 地址允许被第二个 video 再加载一次，
+         只要这个槽位还在、blob 没被 revoke。以前一律跳过，结果用本地文件切主次就是黑屏没声。
+         真正带不了的只有本地 HLS——清单和分片都是临时 blob，复用必失败 */
+      if (!s.srcUrl && s._localBlobs && s._localBlobs.length) { skipped++; return; }
       const name = nameOf(s);
       const slot = makeMmSlot({ url, title: name }, true);
       mmState.videos.push({ slot, own: false, shared: true, objUrl: null, file: null, name, src: url });
     });
-    if (skipped) toast(skipped + ' 路本地文件没带进主次：在主次「添加 → 本地文件」里把清单和分片再选一次即可');
+    if (skipped) toast(skipped + ' 路本地 HLS 没带进主次：在主次「添加 → 本地文件」里把清单和分片再选一次即可');
   }
 
   /* ---------- 添加（复用四路弹窗：本地多选 / 网络 mp4·m3u8·mp3），主次独立槽位，不限数量 ---------- */
@@ -9238,7 +9252,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v24</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v25</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9252,7 +9266,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v24';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v25';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10419,7 +10433,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v24';
+  window.__PL_VER = 'voice-v25';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
