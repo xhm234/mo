@@ -43,6 +43,14 @@ body.fs-web .stage{padding:0;gap:0}
 html.standalone .stage{bottom:0;height:auto}
 .slot{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);min-height:0;min-width:0;overflow:hidden;position:relative;}
 .slot.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:70;width:100%;height:auto;border:none;background:#000;touch-action:none}
+/* 网格里 .slot 是 grid item，某些 iOS 版本会把 fixed 子元素当成"还是那一格"，
+   结果全屏只在自己格子里放大。全屏一路会被搬到 body 下（.fs-detached），
+   这里再用高优先级把尺寸钉死整屏 */
+body.fs-web .slot.fs{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;
+  width:100vw!important;height:100lvh!important;max-height:none!important;min-height:0!important;
+  margin:0!important;padding:0!important;transform:none!important;border:0!important;z-index:70!important}
+@supports not (height:100lvh){body.fs-web .slot.fs{height:100vh!important}}
+.slot.fs-detached{position:fixed!important}
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
 .slot.drag-over{outline:3px dashed var(--accent);outline-offset:-3px;z-index:19}
 
@@ -1239,7 +1247,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v15';
+const APP_BUILD = '2026-12-19 03:55 语音版 v16';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3206,6 +3214,27 @@ class Slot {
 
   /* 全屏层按真实屏幕高度铺满：加到主屏幕（standalone）后，innerHeight / dvh 有时比
      物理屏幕矮一截，底部就留一条黑边；这里用屏幕尺寸兜底，横屏则换另一条边 */
+  /* 全屏时把这一路从网格里搬出来，直接挂到 body 上：
+     grid item 即便 position:fixed 也可能被判到各自格子里，搬走最干净 */
+  _detachForFs(){
+    if (this.isMmSlot || this._fsHome) return;
+    try {
+      this._fsHome = { parent: this.el.parentNode, next: this.el.nextSibling };
+      document.body.appendChild(this.el);
+      this.el.classList.add('fs-detached');
+    } catch (e) { this._fsHome = null; }
+  }
+  _reattachFromFs(){
+    const h = this._fsHome;
+    if (!h) return;
+    this._fsHome = null;
+    try {
+      if (h.next && h.next.parentNode === h.parent) h.parent.insertBefore(this.el, h.next);
+      else if (h.parent) h.parent.appendChild(this.el);
+    } catch (e) {}
+    this.el.classList.remove('fs-detached');
+  }
+
   _applyFsSize() {
     /* 各种高度取最大值：真实屏幕 > 布局视口 > 视觉视口。
        宁可多铺一点盖住底部，也不要留一条黑边 */
@@ -3233,6 +3262,7 @@ class Slot {
     }
     showCtrl(this);
     this.el.classList.add('fs');
+    this._detachForFs();
     /* 全屏里靠 ended 事件换下一路，元素自身 loop 必须先关掉，
        否则一直原地循环、ended 根本不触发（这就是"全屏只重复这一条"的原因） */
     if (!this.isMmSlot && this.media) this.media.loop = false;
@@ -3404,6 +3434,7 @@ class Slot {
 
   exitFullscreen() {
     this.el.classList.remove('fs');
+    this._reattachFromFs();
     setTimeout(function(){ try { markSolo(); } catch (e) {} }, 0);
     this.el.style.height = '';
     /* 退回网格把循环还给它：网格里本来就是"这个窗口自己循环" */
@@ -4091,6 +4122,13 @@ function fsCurrentSlot() {
 async function toggleWebFullscreen() {
   const cur = fsCurrentSlot();
   if (cur) { cur.exitFullscreen(); return; }
+  /* 列表盖在上面时点全屏什么都不会出现：先收列表，再等一帧进全屏 */
+  const pls = document.getElementById('plLayer');
+  if (pls && pls.classList.contains('show')) {
+    try { document.getElementById('plClose').click(); } catch (e) {}
+    setTimeout(() => { try { toggleWebFullscreen(); } catch (e) {} }, 120);
+    return;
+  }
   /* 主次和网格统一用同一套全屏（.slot.fs），不再走旧的沉浸层，避免两套全屏打架 */
   const t = fsTargetSlot();
   if (!t) { toast('先加载一个视频再全屏'); return; }
@@ -9561,6 +9599,8 @@ if ('serviceWorker' in navigator) {
 #plModeBar button{border:0;border-radius:10px;background:#ffffff33;color:#fff;
   font:700 12px/1 -apple-system,sans-serif;padding:11px 13px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 #plModeBar button:active{background:#b06bff}
+/* 主工具条已经在列表里可见，这组常驻按钮先藏起来；下个版本确认没问题就整段删除 */
+#plModeBar{display:none!important}
 #plVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none}
 #plDim{position:absolute;z-index:0;inset:0;background:#000;opacity:0;pointer-events:none}
 #plTop{position:absolute;z-index:3;left:0;right:0;top:0;display:flex;align-items:center;gap:9px;
@@ -10372,7 +10412,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v15';
+  window.__PL_VER = 'voice-v16';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
