@@ -51,24 +51,6 @@ body.fs-web .slot.fs{position:fixed!important;top:0!important;left:0!important;r
   margin:0!important;padding:0!important;transform:none!important;border:0!important;z-index:70!important}
 @supports not (height:100lvh){body.fs-web .slot.fs{height:100vh!important}}
 .slot.fs-detached{position:fixed!important}
-/* ==== 锁定旋转下的横屏：整页转 90°（不是系统旋转，锁屏方向也能用） ====
-   只转“画面层”：网格/主次舞台、全屏那一路、播放列表层。
-   工具条和语音条留在原地不转——它们都是图标和短词，横看也不影响操作。 */
-body.rot-on{background:#000}
-body.rot-on .stage,
-body.rot-on #mmRoot,
-body.rot-on #plLayer,
-body.rot-on .slot.fs{
-  position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;
-  width:100vh!important;height:100vw!important;max-width:none!important;max-height:none!important;
-  transform-origin:0 0!important;
-  transform:rotate(90deg) translateY(-100%)!important;
-}
-body.rot-on .stage{padding:0!important;display:grid!important}
-/* 横过来以后，右下的安全区换到屏幕下方去，别让画面被刘海压住 */
-body.rot-on .stage{padding-left:env(safe-area-inset-top,0px)!important;padding-right:env(safe-area-inset-bottom,0px)!important}
-body.rot-on #bottomBar{bottom:calc(env(safe-area-inset-bottom,0px) + 10px)!important}
-
 .slot.dragging{outline:3px solid var(--accent);outline-offset:-3px;z-index:20}
 .slot.drag-over{outline:3px dashed var(--accent);outline-offset:-3px;z-index:19}
 
@@ -692,9 +674,6 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
     <svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z"/></svg>
   </button>
 
-  <button class="icon-btn" id="bRot" title="横屏查看">
-    <svg viewBox="0 0 24 24"><path d="M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zM7.52 21.48C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32zM9.17 17 7 14.83V9.66L12.34 15H7.17h2zm3.66-10.17L8 2l4.83 4.83V2z"/></svg>
-  </button>
   <button class="icon-btn" id="bFull" title="全屏">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm16 0h-2V6h-3V4h5v5zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-5v-2h3z"/></svg>
   </button>
@@ -1270,7 +1249,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v21';
+const APP_BUILD = '2026-12-19 03:55 语音版 v22';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3357,7 +3336,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v21';
+      t.textContent = '344553 语音版 v22';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9250,7 +9229,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v21</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v22</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9264,7 +9243,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v21';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v22';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -9630,7 +9609,7 @@ if ('serviceWorker' in navigator) {
 #plTop button,#plDH button{border:1px solid rgba(255,255,255,.16);border-radius:8px;
   background:rgba(255,255,255,.06);color:#f0f0f2;
   font:600 12px/1 -apple-system,sans-serif;padding:8px 11px;backdrop-filter:blur(6px);flex:0 0 auto}
-#plTop button:active,#plDH button.on{background:#b06bff;color:#fff}
+#plTop button:active,#plDH button.on{border-color:#b06bff;background:rgba(176,107,255,.18);color:#d9c4ff}
 #plDH button:active{transform:scale(.94);background:#ffffff3a}
 #plCenter{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);
   display:flex;align-items:center;gap:24px;transition:opacity .22s ease}
@@ -9672,7 +9651,7 @@ if ('serviceWorker' in navigator) {
 #plScrim{position:absolute;z-index:1;inset:0;background:#000000a6;opacity:0;pointer-events:none;transition:opacity .22s ease}
 #plLayer.drawer #plScrim{opacity:1;pointer-events:auto}
 /* 抽屉跟顶部语音条用同一套透明度，拉出来能直接看见后面的画面 */
-#plDrawer{position:absolute;z-index:50;top:0;right:0;bottom:0;pointer-events:auto;width:79%;max-width:340px;
+#plDrawer{position:absolute;z-index:50;top:0;right:0;bottom:0;pointer-events:auto;width:68%;max-width:300px;
   background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
   border-left:1px solid #ffffff14;display:none;flex-direction:column;
   padding:calc(env(safe-area-inset-top,0px) + 8px) 0 calc(env(safe-area-inset-bottom,0px) + 8px)}
@@ -10431,7 +10410,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v21';
+  window.__PL_VER = 'voice-v22';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10570,10 +10549,10 @@ if ('serviceWorker' in navigator) {
   var META = {
     bPlay:'播放', bPause:'暂停', bMute:'静音', bAdd:'添加', bMode:'主次', bList:'列表',
     bCast:'投屏', bLayout:'布局', bFull:'全屏', bClose:'删除', bSave:'保存', bClear:'清空',
-    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊', bRot:'横屏'
+    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊'
   };
   var ALL = Object.keys(META);
-  var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bRot','bFull','bClose','bSave','bClear','bSeg','bConfig'];
+  var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bFull','bClose','bSave','bClear','bSeg','bConfig'];
   var LIMIT = 15, KEY = 'tbOrder.v2';
   var order = load();
 
@@ -10925,30 +10904,6 @@ if ('serviceWorker' in navigator) {
     }
   })();
 })();
-/* 横竖屏按钮：系统锁了旋转时，用整页 90° 旋转来横着看。
-   只旋转画面层，工具条和语音条不跟着转，避免点了找不到。 */
-(function(){
-  var b = document.getElementById('bRot');
-  if (!b) return;
-  var KEY = 'rotOn.v1', on = false;
-  function paint(){
-    try { document.body.classList.toggle('rot-on', on); } catch (e) {}
-    b.classList.toggle('on', on);
-    b.title = on ? '竖屏查看' : '横屏查看';
-    setTimeout(function(){
-      try { window.dispatchEvent(new Event('resize')); } catch (e) {}
-      try {
-        (window.state && state.slots || []).forEach(function(s){
-          try { s.fitRotated(); s._syncBg(); } catch (e) {}
-        });
-      } catch (e) {}
-    }, 80);
-  }
-  b.addEventListener('click', function(){ on = !on; paint(); try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {} });
-  try { if (localStorage.getItem(KEY) === '1') { on = true; paint(); } } catch (e) {}
-  window.__rotToggle = function(v){ on = (v === undefined) ? !on : !!v; paint(); };
-})();
-
 </script>
 </body>
 </html>
