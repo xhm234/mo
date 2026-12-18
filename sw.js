@@ -2,7 +2,7 @@
    为什么这么做：GitHub Pages 在国内链路经常要重下 354KB，页面内容其实一直没变。
    network-first 保证每次都能拿到新版本，只有网慢时才吃缓存。 */
 
-const CACHE = 'si4lu-v99';
+const CACHE = 'si4lu-v100';
 const CORE = [
   '/mo/四路.html',
   '/mo/m3u8/四路.html'
@@ -49,12 +49,16 @@ self.addEventListener('fetch', e => {
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    /* 页面：网络优先，1.8 秒没回来就用缓存，省掉干等 */
+    /* 页面：网络优先，3 秒没回来就用缓存，省掉干等；离线直接读本地，一秒都不耽误 */
     if (isPage) {
+      if (self.navigator && self.navigator.onLine === false) {
+        const h0 = (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true }));
+        if (h0) return h0;
+      }
       try {
         /* no-store 是关键：GitHub Pages 给 HTML 带 max-age=600，
            不走 no-store 的话十分钟内拿到的还是旧页面 */
-        const fresh = await Promise.race([fetch(new Request(req, { cache: 'no-store' })), timeout(4500)]);
+        const fresh = await Promise.race([fetch(new Request(req, { cache: 'no-store' })), timeout(3000)]);
         if (fresh && fresh.ok) {
           cache.put(req, fresh.clone());
           return fresh;
