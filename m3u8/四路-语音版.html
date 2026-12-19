@@ -1259,7 +1259,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v30';
+const APP_BUILD = '2026-12-19 03:55 语音版 v31';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3346,7 +3346,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v30';
+      t.textContent = '344553 语音版 v31';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9271,7 +9271,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v30</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v31</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9285,7 +9285,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v30';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v31';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10460,7 +10460,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v30';
+  window.__PL_VER = 'voice-v31';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -11158,6 +11158,66 @@ if ('serviceWorker' in navigator) {
     });
   }
 
+  /* 静态目录模式：没有 OpenList 接口时（比如安卓上用 python -m http.server 起的目录），
+     直接抓当前目录的 HTML 索引，把里面的链接当作条目用。这样页面放哪就能播哪，不用额外服务。 */
+  let mode = 'api';
+  let staticUrl = '';
+
+  function dirUrlOf(p) {
+    const b = apiBase();
+    if (b) return b + '/' + p.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/') + '/';
+    return location.href.replace(/[^\/]*$/, '');
+  }
+
+  function staticList(url) {
+    mode = 'static';
+    staticUrl = url;
+    tip('这个站点没有 OpenList 接口，改按静态目录读取…');
+    return fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(t => {
+        const doc = new DOMParser().parseFromString(t, 'text/html');
+        const out = [];
+        doc.querySelectorAll('a[href]').forEach(a => {
+          const href = a.getAttribute('href') || '';
+          if (!href || href.charAt(0) === '?' || href.indexOf('..') === 0) return;
+          if (/^(https?:|mailto:|javascript:|#)/i.test(href)) return;
+          const isDir = /\/$/.test(href);
+          const name = decodeURIComponent(href.replace(/\/$/, ''));
+          if (!isDir && !VIDEO_RE.test(name)) return;
+          let abs;
+          try { abs = new URL(href, url).href; } catch (e) { return; }
+          out.push({ name, is_dir: isDir, href: abs });
+        });
+        renderStatic(out);
+      })
+      .catch(err => tip('静态目录也读不到：' + ((err && err.message) || err) + '\n确认这一页和视频放在同一个目录里。'));
+  }
+
+  function renderStatic(items) {
+    listEl.innerHTML = '';
+    if (!items.length) return tip('这个目录里没有视频');
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'li' + (it.is_dir ? ' dir' : '');
+      if (it.is_dir) {
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
+        const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = '目录 ›';
+        row.appendChild(nm); row.appendChild(sz);
+        row.addEventListener('click', () => staticList(it.href));
+      } else {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.dataset.path = it.href;
+        cb.dataset.name = it.name;
+        cb.dataset.direct = '1';
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
+        const sz = document.createElement('span'); sz.className = 'sz'; sz.textContent = '';
+        row.appendChild(cb); row.appendChild(nm); row.appendChild(sz);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
   function go() {
     curPath = (pathEl.value.trim() || '/').replace(/\/{2,}/g, '/');
     if (curPath.charAt(0) !== '/') curPath = '/' + curPath;
@@ -11166,6 +11226,7 @@ if ('serviceWorker' in navigator) {
     if (!apiBase() && isHttpsPage) {
       return tip('这个页面是从 ' + location.origin + ' 打开的，它下面没有 OpenList 的接口。\n请改从 OpenList 的「HTML render」打开本页（地址形如 http://192.168.8.18:5244/...），那里是同源，能直接读目录。');
     }
+    mode = 'api';
     tip('正在读取 ' + curPath + ' …');
     api('/api/fs/list', { path: curPath, password: '', page: 1, per_page: 0, refresh: false })
       .then(d => {
@@ -11174,14 +11235,22 @@ if ('serviceWorker' in navigator) {
         keep.sort((a, b) => (b.is_dir ? 1 : 0) - (a.is_dir ? 1 : 0));
         render(keep);
       })
-      .catch(err => tip('读目录失败：' + ((err && err.message) || err) + '\n如果是 401，先在后台生成令牌填进第三栏'));
+      .catch(err => {
+        /* 接口不通不急着报死：先按静态目录再试一次 */
+        const u = dirUrlOf(curPath);
+        staticList(u);
+        if (err && /401|403/.test(String(err.message))) tip('接口说没权限（' + err.message + '）：先在后台生成令牌填进第三栏。');
+      });
   }
 
   const picked = () => [].slice.call(listEl.querySelectorAll('input[type=checkbox]'))
     .filter(c => c.checked)
-    .map(c => ({ path: c.dataset.path, name: c.dataset.name }));
+    .map(c => ({ path: c.dataset.path, name: c.dataset.name, direct: c.dataset.direct === '1' }));
 
-  function rawOf(p) {
+  function rawOf(it) {
+    /* 静态目录里的链接本身就是能直接播的地址，不用再换签名 */
+    if (it.direct) return Promise.resolve(it.path);
+    const p = it.path;
     return api('/api/fs/get', { path: p, password: '' }).then(d => {
       if (d && d.raw_url) return d.raw_url;
       if (d && d.sign) return apiBase() + '/d' + encPath(p) + '?sign=' + encodeURIComponent(d.sign) + '&expire=' + (d.expire || 0);
@@ -11225,7 +11294,7 @@ if ('serviceWorker' in navigator) {
         return;
       }
       const it = list[i], tg = targets[i];
-      rawOf(it.path).then(u => {
+      rawOf(it).then(u => {
         if (B.load) B.load(tg, u, it.name);
         ok++; i++; step();
       }).catch(err => { say('「' + it.name + '」没起来：' + ((err && err.message) || err)); i++; step(); });
@@ -11239,7 +11308,7 @@ if ('serviceWorker' in navigator) {
     const urls = [];
     let done = 0;
     list.forEach(it => {
-      rawOf(it.path).then(u => {
+      rawOf(it).then(u => {
         urls.push(u);
         if (++done === list.length) {
           try { window.__plApi.addLinks(urls.join('\n')); window.__plApi.open(); } catch (e) {}
