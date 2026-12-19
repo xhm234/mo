@@ -1259,7 +1259,7 @@ const state = {
 };
 
 /* 构建标记：用来一眼确认手机上跑的是不是最新版（旧缓存会显示旧编号或干脆没有） */
-const APP_BUILD = '2026-12-19 03:55 语音版 v28';
+const APP_BUILD = '2026-12-19 03:55 语音版 v29';
 if (window.__APP_BUILD !== APP_BUILD) window.__APP_BUILD = APP_BUILD;
 
 /* 加到主屏幕（standalone）后，innerHeight / dvh 有时比物理屏幕矮一截，底部就留空。
@@ -3346,7 +3346,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 语音版 v28';
+      t.textContent = '344553 语音版 v29';
       t.style.background = '';
       t.style.color = '';
     }
@@ -9271,7 +9271,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 语音版 v28</div>
+#dbgTag{display:none}</style><div id="verTag">344553 语音版 v29</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9285,7 +9285,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v28';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 语音版 v29';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10460,7 +10460,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'voice-v28';
+  window.__PL_VER = 'voice-v29';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10988,6 +10988,7 @@ if ('serviceWorker' in navigator) {
     <div class="row">
       <button class="opt" id="libGo">列出目录</button>
       <button class="opt opt-ghost" id="libUp">上一级</button>
+      <button class="opt opt-ghost" id="libDiag">诊断</button>
     </div>
     <div id="libList"></div>
     <div class="row">
@@ -11040,13 +11041,63 @@ if ('serviceWorker' in navigator) {
   const human = n => { if (!n) return ''; if (n > 1073741824) return (n / 1073741824).toFixed(2) + 'G'; if (n > 1048576) return (n / 1048576).toFixed(0) + 'M'; if (n > 1024) return (n / 1024).toFixed(0) + 'K'; return n + 'B'; };
   const tip = txt => { listEl.innerHTML = '<div class="tip"></div>'; listEl.firstChild.textContent = txt; };
 
-  function api(route, body) {
-    const h = { 'Content-Type': 'application/json' };
+  function call(route, method, body) {
+    const h = {};
+    if (method === 'POST') h['Content-Type'] = 'application/json';
     const t = tkEl.value.trim();
     if (t) h['Authorization'] = t;
-    return fetch(apiBase() + route, { method: 'POST', headers: h, body: JSON.stringify(body) })
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(j => { if (j.code !== 200) throw new Error(j.message || ('接口返回 code ' + j.code)); return j.data; });
+    const url = apiBase() + route;
+    return fetch(url, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(r => ({ r: r, url: url, method: method }));
+  }
+  function qs(obj) {
+    return Object.keys(obj || {}).filter(k => obj[k] !== '' && obj[k] != null)
+      .map(k => k + '=' + encodeURIComponent(obj[k])).join('&');
+  }
+  /* 有的部署只放行 GET（反代或这个版本自己就是这么写的），POST 被回 405 时自动改走查询串，
+     免得因为一个方法名把整个功能判死 */
+  async function api(route, body) {
+    let out;
+    try { out = await call(route, 'POST', body); }
+    catch (e) { throw new Error('连不上：' + (e && e.message || e)); }
+    let { r } = out;
+    if (r.status === 405 || r.status === 404 || r.status === 501) {
+      const q = qs(body);
+      out = await call(route + (q ? ('?' + q) : ''), 'GET');
+      r = out.r;
+    }
+    if (!r.ok) {
+      let txt = '';
+      try { txt = (await r.text()).slice(0, 80); } catch (e) {}
+      throw new Error(out.method + ' ' + out.url.replace(apiBase(), '') + ' → HTTP ' + r.status + (txt ? '｜' + txt : ''));
+    }
+    const j = await r.json();
+    if (j.code !== 200) throw new Error('接口返回 code ' + j.code + (j.message ? '：' + j.message : ''));
+    return j.data;
+  }
+  /* 一键体检：把几个关键接口的真实返回摊开，省得靠猜 */
+  async function diag() {
+    const lines = [];
+    lines.push('origin：' + (location.origin || '(空)'));
+    lines.push('接口：' + (apiBase() || '(同源)'));
+    try {
+      const r1 = await fetch(apiBase() + '/api/public/settings');
+      lines.push('GET /api/public/settings → ' + r1.status);
+      if (r1.ok) {
+        const j1 = await r1.json();
+        const dd = (j1 && j1.data) || {};
+        lines.push('站点：' + (dd.site_title || dd.title || '?') + '　版本：' + (dd.version || '?') + '　允许挂载：' + (dd.allow_indexed ? '是' : '否'));
+      }
+    } catch (e) { lines.push('GET settings 连不上：' + (e && e.message || e)); }
+    try {
+      const r2 = await fetch(apiBase() + '/api/fs/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: curPath, password: '', page: 1, per_page: 0, refresh: false }) });
+      lines.push('POST /api/fs/list → ' + r2.status);
+    } catch (e) { lines.push('POST list 连不上：' + (e && e.message || e)); }
+    try {
+      const r3 = await fetch(apiBase() + '/api/fs/list?path=' + encodeURIComponent(curPath) + '&page=1&per_page=0');
+      lines.push('GET /api/fs/list → ' + r3.status);
+    } catch (e) { lines.push('GET list 连不上：' + (e && e.message || e)); }
+    tip(lines.join('\n'));
   }
 
   function render(items) {
@@ -11113,6 +11164,7 @@ if ('serviceWorker' in navigator) {
   });
 
   document.getElementById('libGo').addEventListener('click', go);
+  document.getElementById('libDiag').addEventListener('click', diag);
   document.getElementById('libUp').addEventListener('click', () => {
     const p = curPath.replace(/\/+$/, '');
     curPath = p.slice(0, p.lastIndexOf('/')) || '/';
