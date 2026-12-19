@@ -724,6 +724,7 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   <div class="modal">
     <h3>导入到这一路</h3>
     <button class="opt" id="pickFile">📁 选择本地文件（MP3 / MP4 / m3u8）</button>
+    <button class="opt" id="openLib">🌐 内网库（OpenList）</button>
     <textarea class="link-input" id="linkInput" rows="1" placeholder="粘贴网络链接，可多行（mp3 / mp4 / m3u8）"></textarea>
     <div class="row">
       <button class="opt" id="pasteLink">📋 粘贴并加载</button>
@@ -3316,7 +3317,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v106 列表自愈';
+      t.textContent = '344553 + v107 内网库';
       t.style.background = '';
       t.style.color = '';
     }
@@ -3891,6 +3892,14 @@ function closeModal() {
   $('#modalMask').classList.remove('show');
   state.modalTarget = null;
 }
+/* 内网媒体库要跨作用域用到的几样东西，单独开个口子，别把整个 state 暴露出去 */
+window.__libBridge = {
+  toast(msg) { try { toast(msg); } catch (e) {} },
+  target() { try { return state.modalTarget || null; } catch (e) { return null; } },
+  slots() { try { return state.slots.filter(s => s.el.style.display !== 'none'); } catch (e) { return []; } },
+  load(slot, url, title) { try { slot.load({ url: url, title: title }); return true; } catch (e) { return false; } }
+};
+
 $('#pickFile').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = e => {
   const files = Array.from(e.target.files || []);
@@ -9188,7 +9197,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v106 列表自愈</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v107 内网库</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -9202,7 +9211,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v106 列表自愈';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v107 内网库';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10340,7 +10349,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v106';
+  window.__PL_VER = 'v107';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -10654,6 +10663,194 @@ if ('serviceWorker' in navigator) {
   paint();
 })();
 
+</script>
+<div class="modal-mask" id="libMask">
+  <div class="modal">
+    <h3>内网媒体库</h3>
+    <input class="link-input" id="libBase" placeholder="站点地址，留空＝当前站点（同源）" autocomplete="off">
+    <input class="link-input" id="libPath" placeholder="/本地存储" autocomplete="off">
+    <input class="link-input" id="libToken" placeholder="令牌（可选，后台生成）" autocomplete="off">
+    <div class="row">
+      <button class="opt" id="libGo">列出目录</button>
+      <button class="opt opt-ghost" id="libUp">上一级</button>
+    </div>
+    <div id="libList"></div>
+    <div class="row">
+      <button class="opt" id="libFill">填满空窗</button>
+      <button class="opt" id="libToList">加入列表</button>
+    </div>
+    <div class="row cancel-row">
+      <button class="opt opt-ghost" id="libCancel">关闭</button>
+    </div>
+  </div>
+</div>
+<style>
+#libMask .link-input{width:100%;margin-bottom:6px}
+#libList{max-height:38vh;overflow:auto;-webkit-overflow-scrolling:touch;margin:6px 0;text-align:left;font-size:13px}
+#libList .li{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08)}
+#libList .li input{width:18px;height:18px;flex:0 0 auto;margin:0}
+#libList .li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#libList .li .sz{opacity:.55;font-size:11px;flex:0 0 auto}
+#libList .li.dir .nm{color:#c9a6ff}
+#libList .tip{padding:10px 6px;opacity:.7;line-height:1.5;text-align:left;white-space:pre-wrap;font-size:12px}
+</style>
+<script>
+/* ===== 内网媒体库：读 OpenList（AList 分支）的目录接口，
+   用 /api/fs/get 给出的签名直链当播放地址。
+   页面和 OpenList 同源时（从它自己的预览里打开）地址留空即可，没有跨域也没有混合内容问题。 ===== */
+(function(){
+  const mask = document.getElementById('libMask');
+  if (!mask) return;
+  const B = window.__libBridge || {};
+  const say = t => { if (B.toast) B.toast(t); };
+  const listEl = document.getElementById('libList');
+  const baseEl = document.getElementById('libBase');
+  const pathEl = document.getElementById('libPath');
+  const tkEl = document.getElementById('libToken');
+  const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|ts|mp3|m4a|aac|wav|flac|m3u8)$/i;
+  let curPath = '/本地存储';
+
+  try {
+    const st = JSON.parse(localStorage.getItem('libCfg') || '{}');
+    if (st.base) baseEl.value = st.base;
+    if (st.path) curPath = st.path;
+    if (st.tk) tkEl.value = st.tk;
+  } catch (e) {}
+  pathEl.value = curPath;
+
+  const saveCfg = () => { try { localStorage.setItem('libCfg', JSON.stringify({ base: baseEl.value.trim(), path: curPath, tk: tkEl.value.trim() })); } catch (e) {} };
+  const apiBase = () => baseEl.value.trim().replace(/\/+$/, '');
+  const encPath = p => encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F');
+  const joinPath = (d, n) => (d.replace(/\/+$/, '') + '/' + n).replace(/\/{2,}/g, '/');
+  const human = n => { if (!n) return ''; if (n > 1073741824) return (n / 1073741824).toFixed(2) + 'G'; if (n > 1048576) return (n / 1048576).toFixed(0) + 'M'; if (n > 1024) return (n / 1024).toFixed(0) + 'K'; return n + 'B'; };
+  const tip = txt => { listEl.innerHTML = '<div class="tip"></div>'; listEl.firstChild.textContent = txt; };
+
+  function api(route, body) {
+    const h = { 'Content-Type': 'application/json' };
+    const t = tkEl.value.trim();
+    if (t) h['Authorization'] = t;
+    return fetch(apiBase() + route, { method: 'POST', headers: h, body: JSON.stringify(body) })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => { if (j.code !== 200) throw new Error(j.message || ('接口返回 code ' + j.code)); return j.data; });
+  }
+
+  function render(items) {
+    listEl.innerHTML = '';
+    if (!items.length) return tip('这个目录里没有视频');
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'li' + (it.is_dir ? ' dir' : '');
+      if (it.is_dir) {
+        const nm = document.createElement('span');
+        nm.className = 'nm'; nm.textContent = it.name;
+        const sz = document.createElement('span');
+        sz.className = 'sz'; sz.textContent = '目录 ›';
+        row.appendChild(nm); row.appendChild(sz);
+        row.addEventListener('click', () => { curPath = joinPath(curPath, it.name); pathEl.value = curPath; saveCfg(); go(); });
+      } else {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.dataset.path = joinPath(curPath, it.name);
+        cb.dataset.name = it.name;
+        const nm = document.createElement('span');
+        nm.className = 'nm'; nm.textContent = it.name;
+        const sz = document.createElement('span');
+        sz.className = 'sz'; sz.textContent = human(it.size);
+        row.appendChild(cb); row.appendChild(nm); row.appendChild(sz);
+      }
+      listEl.appendChild(row);
+    });
+  }
+
+  function go() {
+    curPath = (pathEl.value.trim() || '/').replace(/\/{2,}/g, '/');
+    if (curPath.charAt(0) !== '/') curPath = '/' + curPath;
+    pathEl.value = curPath; saveCfg();
+    tip('正在读取 ' + curPath + ' …');
+    api('/api/fs/list', { path: curPath, password: '', page: 1, per_page: 0, refresh: false })
+      .then(d => {
+        const all = (d && d.content) || [];
+        const keep = all.filter(x => x.is_dir || VIDEO_RE.test(x.name));
+        keep.sort((a, b) => (b.is_dir ? 1 : 0) - (a.is_dir ? 1 : 0));
+        render(keep);
+      })
+      .catch(err => tip('读目录失败：' + ((err && err.message) || err) + '\n如果是 401，先在后台生成令牌填进第三栏'));
+  }
+
+  const picked = () => [].slice.call(listEl.querySelectorAll('input[type=checkbox]'))
+    .filter(c => c.checked)
+    .map(c => ({ path: c.dataset.path, name: c.dataset.name }));
+
+  function rawOf(p) {
+    return api('/api/fs/get', { path: p, password: '' }).then(d => {
+      if (d && d.raw_url) return d.raw_url;
+      if (d && d.sign) return apiBase() + '/d' + encPath(p) + '?sign=' + encodeURIComponent(d.sign) + '&expire=' + (d.expire || 0);
+      throw new Error('拿不到直链');
+    });
+  }
+
+  const btnOpen = document.getElementById('openLib');
+  if (btnOpen) btnOpen.addEventListener('click', () => {
+    window.__libTarget = B.target ? B.target() : null;
+    try { document.getElementById('modalMask').classList.remove('show'); } catch (e) {}
+    mask.classList.add('show');
+    if (!listEl.childNodes.length) go();
+  });
+
+  document.getElementById('libGo').addEventListener('click', go);
+  document.getElementById('libUp').addEventListener('click', () => {
+    const p = curPath.replace(/\/+$/, '');
+    curPath = p.slice(0, p.lastIndexOf('/')) || '/';
+    pathEl.value = curPath; saveCfg(); go();
+  });
+  document.getElementById('libCancel').addEventListener('click', () => mask.classList.remove('show'));
+
+  document.getElementById('libFill').addEventListener('click', () => {
+    const list = picked();
+    if (!list.length) return say('先勾几个视频');
+    const vis = B.slots ? B.slots() : [];
+    let targets = vis.filter(s => !s.media);
+    if (!targets.length) {
+      const t = window.__libTarget && vis.indexOf(window.__libTarget) >= 0 ? window.__libTarget : vis[vis.length - 1];
+      targets = t ? [t] : [];
+    }
+    if (!targets.length) return say('没有可用的窗口');
+    let i = 0, ok = 0;
+    const step = () => {
+      if (i >= list.length || i >= targets.length) {
+        say('已填入 ' + ok + ' 路');
+        mask.classList.remove('show');
+        return;
+      }
+      const it = list[i], tg = targets[i];
+      rawOf(it.path).then(u => {
+        if (B.load) B.load(tg, u, it.name);
+        ok++; i++; step();
+      }).catch(err => { say('「' + it.name + '」没起来：' + ((err && err.message) || err)); i++; step(); });
+    };
+    step();
+  });
+
+  document.getElementById('libToList').addEventListener('click', () => {
+    const list = picked();
+    if (!list.length) return say('先勾几个视频');
+    const urls = [];
+    let done = 0;
+    list.forEach(it => {
+      rawOf(it.path).then(u => {
+        urls.push(u);
+        if (++done === list.length) {
+          try { window.__plApi.addLinks(urls.join('\n')); window.__plApi.open(); } catch (e) {}
+          mask.classList.remove('show');
+          say('已加入播放列表 ' + urls.length + ' 条');
+        }
+      }).catch(err => {
+        say('「' + it.name + '」没拿到直链：' + ((err && err.message) || err));
+        if (++done === list.length) mask.classList.remove('show');
+      });
+    });
+  });
+})();
 </script>
 </body>
 </html>
