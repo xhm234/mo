@@ -10667,7 +10667,8 @@ if ('serviceWorker' in navigator) {
 <div class="modal-mask" id="libMask">
   <div class="modal">
     <h3>内网媒体库</h3>
-    <input class="link-input" id="libBase" placeholder="站点地址，留空＝当前站点（同源）" autocomplete="off">
+    <div id="libHint"></div>
+    <input class="link-input" id="libBase" placeholder="站点地址，留空＝当前站点（只有从 OpenList 打开才有效）" autocomplete="off">
     <input class="link-input" id="libPath" placeholder="/本地存储" autocomplete="off">
     <input class="link-input" id="libToken" placeholder="令牌（可选，后台生成）" autocomplete="off">
     <div class="row">
@@ -10725,6 +10726,35 @@ if ('serviceWorker' in navigator) {
   const joinPath = (d, n) => (d.replace(/\/+$/, '') + '/' + n).replace(/\/{2,}/g, '/');
   const human = n => { if (!n) return ''; if (n > 1073741824) return (n / 1073741824).toFixed(2) + 'G'; if (n > 1048576) return (n / 1048576).toFixed(0) + 'M'; if (n > 1024) return (n / 1024).toFixed(0) + 'K'; return n + 'B'; };
   const tip = txt => { listEl.innerHTML = '<div class="tip"></div>'; listEl.firstChild.textContent = txt; };
+  const hintEl = document.getElementById('libHint');
+  const isHttpsPage = /^https:/i.test(location.origin);
+
+  /* 页面从哪儿打开，决定这条通道通不通：GitHub Pages 是 https，既没有 OpenList 的接口，
+     发请求还会撞上混合内容。这里直接把结论摆在面板顶上，别让人对着 404 猜。 */
+  function envLine() {
+    const b = apiBase();
+    let txt, color;
+    if (!b) {
+      if (isHttpsPage) {
+        txt = '当前站点 ' + location.origin + ' 不是 OpenList：读不到内网。请用 OpenList 的「HTML render」打开本页，或在第一栏填 https 的 OpenList 地址。';
+        return finish(txt, '#ffb3b3');
+      }
+      txt = '当前站点 ' + location.origin + '（同源，直接读）';
+      color = '#9ee7a8';
+    } else if (isHttpsPage && /^http:/i.test(b)) {
+      txt = '本页是 https，填 http 地址会被浏览器拦；必须换成 https 的 OpenList 地址。';
+      color = '#ffb3b3';
+    } else {
+      txt = '接口 ' + b;
+      color = 'rgba(255,255,255,.6)';
+    }
+    return finish(txt, color);
+    function finish(t, c) {
+      if (!hintEl) return;
+      hintEl.textContent = t;
+      hintEl.style.cssText = 'font-size:11px;line-height:1.5;margin:0 0 8px;text-align:left;color:' + (c || 'rgba(255,255,255,.6)');
+    }
+  }
 
   function call(route, method, body) {
     const h = {};
@@ -10817,6 +10847,10 @@ if ('serviceWorker' in navigator) {
     curPath = (pathEl.value.trim() || '/').replace(/\/{2,}/g, '/');
     if (curPath.charAt(0) !== '/') curPath = '/' + curPath;
     pathEl.value = curPath; saveCfg();
+    envLine();
+    if (!apiBase() && isHttpsPage) {
+      return tip('这个页面是从 ' + location.origin + ' 打开的，它下面没有 OpenList 的接口。\n请改从 OpenList 的「HTML render」打开本页（地址形如 http://192.168.8.18:5244/...），那里是同源，能直接读目录。');
+    }
     tip('正在读取 ' + curPath + ' …');
     api('/api/fs/list', { path: curPath, password: '', page: 1, per_page: 0, refresh: false })
       .then(d => {
@@ -10845,6 +10879,7 @@ if ('serviceWorker' in navigator) {
     window.__libTarget = B.target ? B.target() : null;
     try { document.getElementById('modalMask').classList.remove('show'); } catch (e) {}
     mask.classList.add('show');
+    envLine();
     if (!listEl.childNodes.length) go();
   });
 
