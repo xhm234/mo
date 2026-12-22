@@ -3246,7 +3246,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v110 静态目录';
+      t.textContent = '344553 + v111 静态目录';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8572,7 +8572,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
                 <button data-act="close" style="background:transparent;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;touch-action:manipulation;padding:0 4px;">×</button>
             </div>
             <div id="m5-links-section" style="padding:12px;flex-shrink:0;">
-                <div style="font-size:12px;color:#2563eb;font-weight:600;margin-bottom:8px;">检测到的链接 (<span id="m5-count">0</span>) <span style="color:#94a3b8;font-weight:400;font-size:11px;">· 点行播放 · 左滑复制/删除</span></div>
+                <div style="font-size:12px;color:#2563eb;font-weight:600;margin-bottom:8px;">检测到的链接 (<span id="m5-count">0</span>) <span style="color:#94a3b8;font-weight:400;font-size:11px;">· 点行编辑 · 左滑复制</span></div>
                 <div id="m5-links"></div>
             </div>
             <div id="m5-player-wrap" style="display:none;padding:0 12px 12px;flex-shrink:0;">
@@ -8692,7 +8692,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         panel.style.top = top + 'px';
     }
 
-    /* 面板外壳：只负责显示与隐藏，什么时候开、开哪一路由适配层决定 */
+    /* 面板外壳：只负责显示 / 隐藏，什么时候开、开哪一路由适配层决定 */
     function openPanelShell() {
         if (!isTop) return;
         ensurePanel();
@@ -8714,10 +8714,147 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         try { if (typeof segResumeAll === 'function') segResumeAll(); } catch (e) {}
     }
 
-    /* 关闭整块编辑：有正在编辑的清单走 closeEditor（它收尾后会调 closePanelShell） */
+    /* 整个面板收起：编辑态先收（回到列表），再藏面板并把四路放回去 */
     function closeSeg() {
         if (currentEdit) closeEditor();
-        else closePanelShell();
+        closePanelShell();
+    }
+
+    // ============ 链接列表（播放器自己的四路） ============
+    let linkList = [];
+
+    function linkEntries() {
+        const out = [];
+        (state.slots || []).forEach(function (s, i) {
+            if (!s || !s.srcUrl || !/^https?:\/\//i.test(String(s.srcUrl))) return;
+            out.push({
+                url: s.srcUrl,
+                title: '第' + (i + 1) + '路' + (s.titleOverride ? (' · ' + s.titleOverride) : '')
+            });
+        });
+        return out;
+    }
+
+    function copyToClip(text, btn) {
+        const back = function () { if (btn) btn.textContent = '\u590d\u5236'; };
+        const fallback = function () {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;';
+            document.body.appendChild(ta);
+            ta.select();
+            let ok = false;
+            try { ok = document.execCommand('copy'); } catch (err) {}
+            document.body.removeChild(ta);
+            if (btn) btn.textContent = ok ? '\u2713' : '\u5931\u8d25';
+            setTimeout(back, 800);
+        };
+        try {
+            navigator.clipboard.writeText(text).then(function () {
+                if (btn) btn.textContent = '\u2713';
+                setTimeout(back, 800);
+            }, fallback);
+        } catch (e) { fallback(); }
+    }
+
+    function renderLinks() {
+        if (!isTop) return;
+        const wrap = $('#m5-links');
+        if (!wrap) return;
+        linkList = linkEntries();
+        const countEl = $('#m5-count');
+        if (countEl) countEl.textContent = linkList.length;
+
+        if (!linkList.length) {
+            wrap.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:10px 0;text-align:center;line-height:1.7;">\u8fd9\u4e00\u7248\u8fd8\u6ca1\u6709\u52a0\u8f7d\u7f51\u7edc m3u8 \u7684\u89c6\u9891<br><span style="font-size:11px;">\u672c\u5730\u6587\u4ef6\u7684\u5206\u7247\u5730\u5740\u5728\u6d4f\u89c8\u5668\u5185\u90e8\uff0c\u7f16\u8f91\u5bfc\u51fa\u6ca1\u6709\u610f\u4e49</span></div>';
+            return;
+        }
+
+        wrap.innerHTML = '';
+        linkList.forEach(function (item, i) {
+            const url = item.url;
+
+            const outer = document.createElement('div');
+            outer.style.cssText = 'position:relative; overflow:hidden; border-radius:10px; margin-bottom:8px;';
+
+            const inner = document.createElement('div');
+            inner.style.cssText = 'display:flex; width:calc(100% + 60px); transition:transform 0.25s ease; touch-action:pan-y;';
+
+            const content = document.createElement('div');
+            content.style.cssText = 'flex:1; min-width:0; padding:10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px 0 0 10px; border-right:none; cursor:pointer;';
+
+            content.innerHTML =
+                '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap;">' +
+                    '<span style="color:#6b7280;font-size:11px;font-weight:600;flex-shrink:0;">#' + (i + 1) + '</span>' +
+                    '<span style="font-size:13px;color:#0f172a;font-weight:700;flex-shrink:0;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(item.title) + '</span>' +
+                    '<span style="color:#94a3b8;font-size:10px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">\u00b7 ' + escapeHtml(shortUrlTail(url)) + '</span>' +
+                    '<button data-act="push-player" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(5,150,105,0.3);">\u590d\u5236</button>' +
+                    '<button data-act="link-edit" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(124,58,237,0.3);">\u7f16\u8f91</button>' +
+                '</div>';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.textContent = '\u590d\u5236';
+            copyBtn.style.cssText = 'width:60px; flex-shrink:0; background:linear-gradient(135deg,#10b981,#059669); color:#fff; border:none; border-radius:0 10px 10px 0; font-size:12px; font-weight:700; cursor:pointer; touch-action:manipulation;';
+            copyBtn.addEventListener('click', function () {
+                copyToClip(url, copyBtn);
+                setTimeout(function () { resetSwipe(inner); }, 800);
+            });
+
+            inner.appendChild(content);
+            inner.appendChild(copyBtn);
+            outer.appendChild(inner);
+            wrap.appendChild(outer);
+
+            makeLinkSwipeable(inner, content, function () { openEditor(url); });
+        });
+    }
+
+
+    /* 左滑手势（原样搬）：拖动时只改这一行的 transform，松手回弹或停在按钮位 */
+    function resetSwipe(inner) {
+        inner.style.transition = 'transform 0.25s ease';
+        inner.style.transform = 'translateX(0)';
+    }
+
+    function makeLinkSwipeable(inner, content, onTap) {
+        const OPEN = 60;
+        let startX = 0, startY = 0, curX = 0, dragging = false, moved = false;
+        inner.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button')) return;
+            startX = e.clientX; startY = e.clientY; curX = 0; moved = false; dragging = true;
+            inner.style.transition = 'none';
+        });
+        inner.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+            if (!moved) {
+                if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+                    dragging = false;
+                    resetSwipe(inner);
+                    return;
+                }
+                if (Math.abs(dx) < 8) return;
+                moved = true;
+            }
+            curX = Math.max(-OPEN, Math.min(0, dx));
+            inner.style.transform = 'translateX(' + curX + 'px)';
+        });
+        const finish = () => {
+            if (!dragging) return;
+            const wasMoved = moved;
+            dragging = false;
+            inner.style.transition = 'transform 0.25s ease';
+            if (curX < -OPEN / 2) inner.style.transform = 'translateX(-' + OPEN + 'px)';
+            else inner.style.transform = 'translateX(0)';
+            if (!wasMoved && onTap) onTap();
+        };
+        inner.addEventListener('pointerup', finish);
+        inner.addEventListener('pointercancel', () => {
+            if (!dragging) return;
+            dragging = false;
+            resetSwipe(inner);
+        });
     }
 
     function onPanelClick(e) {
@@ -8726,11 +8863,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         if (!btn) return;
         const act = btn.dataset.act;
         if (act === 'close') closeSeg();
-        else if (act === 'editor-back') closeSeg();
+        else if (act === 'editor-back') closeEditor();
         else if (act === 'player-back') closePlayer();
         else if (act === 'editor-save') saveEdited();
         else if (act === 'editor-reload') openEditor(currentEditUrl, true);
         else if (act === 'editor-shortcut') openShortcut();
+        else if (act === 'link-edit') { const it = linkList[parseInt(btn.dataset.i, 10)]; if (it) openEditor(it.url); }
+        else if (act === 'push-player') { const it = linkList[parseInt(btn.dataset.i, 10)]; if (it) copyToClip(it.url, btn); }
         else if (act === 'item-del') handleItemDelete(parseInt(btn.dataset.i, 10));
         else if (act === 'item-preview') previewSegment(parseInt(btn.dataset.i, 10));
         else if (act === 'multi-toggle') multiSelectMode ? exitMultiSelect() : enterMultiSelect();
@@ -8791,8 +8930,10 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         $('#m5-player-wrap').style.display = 'none';
     }
 
-    /* 编辑器自己的播放源：blob + 原生 HLS 优先（和四路主播放器同一条管线），
-       原生不支持才退回 hls.js。text 是现拼的播放列表文本。 */
+    /* 编辑器自己的播放源。Safari 的原生 HLS 播放器放不了 blob: 的 m3u8
+       （实测黑屏 + 播放条斜杠），所以这里跟主播放器反过来：
+       有 hls.js 先用 hls.js（同一份 blob 清单），它判死（多为分片跨域没给头）
+       再退回原生地址试一次。text 是现拼的播放列表文本。 */
     let editorHls = null;
     function destroyEditorHls() {
         if (editorHls) { try { editorHls.destroy(); } catch (e) {} editorHls = null; }
@@ -8805,20 +8946,32 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         try { v.pause(); } catch (e) {}
         try { v.removeAttribute('src'); v.load(); } catch (e) {}
         blobUrl = URL.createObjectURL(new Blob([text], { type: 'application/vnd.apple.mpegurl' }));
-        let nativeHls = false;
-        try { nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl'); } catch (e) {}
-        if (!nativeHls && window.Hls && window.Hls.isSupported()) {
-            editorHls = new window.Hls({ maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 10 });
-            editorHls.on(window.Hls.Events.ERROR, function (evt, d) {
-                if (d && d.fatal) setStatus('预览失败：' + (d.details || '未知') + '（加密或跨域分片可能放不了，可「保存」导出后在别处播）', '#ef4444');
-            });
-            editorHls.loadSource(blobUrl);
-            editorHls.attachMedia(v);
-        } else {
-            v.src = blobUrl;
-        }
-        v.load();
-        if (autoplay !== false) { const p = v.play(); if (p && p.catch) p.catch(function () {}); }
+        const wantPlay = autoplay !== false;
+
+        const nativeIt = function () {
+            try { v.src = blobUrl; v.load(); } catch (e) {}
+            if (wantPlay) { const p = v.play(); if (p && p.catch) p.catch(function () {}); }
+        };
+
+        let hlsOk = false;
+        try { hlsOk = !!(window.Hls && window.Hls.isSupported()); } catch (e) {}
+        if (!hlsOk) { nativeIt(); return v; }
+
+        const h = new window.Hls({ maxBufferLength: 20, maxMaxBufferLength: 40, backBufferLength: 10 });
+        editorHls = h;
+        let fellBack = false;
+        h.on(window.Hls.Events.MANIFEST_PARSED, function () {
+            if (wantPlay) { const p = v.play(); if (p && p.catch) p.catch(function () {}); }
+        });
+        h.on(window.Hls.Events.ERROR, function (evt, d) {
+            if (!d || !d.fatal || fellBack || editorHls !== h) return;
+            fellBack = true;
+            try { h.destroy(); } catch (e) {}
+            editorHls = null;
+            setStatus('hls.js 放不了，换原生再试一次…', '#d97706');
+            nativeIt();
+        });
+        try { h.loadSource(blobUrl); h.attachMedia(v); } catch (e) { nativeIt(); }
         return v;
     }
 
@@ -8916,20 +9069,16 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
         const panel = document.getElementById('m5-tool-panel');
         if (panel) {
+            /* 悬浮窗：不铺满整屏，保持 380 宽、85vh 上限，可拖标题栏移动 */
             panel.classList.add('editor-mode');
-            panel.style.top = '4px';
-            panel.style.height = (window.innerHeight - 8) + 'px';
-            panel.style.maxHeight = 'none';
+            panel.style.height = '';
+            panel.style.maxHeight = '85vh';
             panel.style.overflowY = 'hidden';
-            if (panel.dataset.userMoved !== '1') {
-                const pw = panel.offsetWidth;
-                const vw = window.innerWidth;
-                panel.style.left = Math.max(8, (vw - pw) / 2) + 'px';
-            }
             const header = panel.querySelector('.m5-panel-header');
             if (header) header.style.display = 'flex';
             const linksSection = document.getElementById('m5-links-section');
             if (linksSection) linksSection.style.display = 'none';
+            requestAnimationFrame(placePanelFixed);
         }
 
         // 拖动时间条时（seeking/seeked）用 rAF 合并刷新，避免高频 seek 卡顿
@@ -9964,26 +10113,24 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             panel.style.height = '';
             panel.style.maxHeight = '85vh';
             panel.style.overflowY = 'auto';
+            const linksSection = document.getElementById('m5-links-section');
+            if (linksSection) linksSection.style.display = 'block';
         }
         currentEdit = null;
-        /* 编辑退出 = 面板收起 + 四路接着播 */
-        closePanelShell();
+        /* 退回清单页，面板还在（四路继续停着），要接着播按 × 收面板 */
+        try { renderLinks(); } catch (e) {}
+        requestAnimationFrame(placePanelFixed);
     }
 
     /* ==================== 与四路播放器的接口 ====================
-       只做四件事：
-         ① 底栏「M3U8」按钮 → 打开编辑器（取当前这一路的 m3u8 地址）
-         ② 打开前把所有模式（网格 / 主次 / 列表 / 独立声轨）统统暂停
-         ③ 编辑期间只允许面板里的视频出声、走流量
-         ④ 关闭退出后，把刚才在播的几路按原样放回去 */
+       ① 底栏「分片」→ 打开悬浮面板，先列播放器自己的四路，点哪一路编哪一路
+       ② 打开面板时网格 / 主次 / 列表 / 独立声轨全部暂停并挂起
+       ③ 面板开着的时候只有面板里的视频在放、在走流量
+       ④ 按 × 收起面板，才把刚才在播的几路按原样放回去 */
     let segResumeState = null;
 
-    function segPickSlot() {
-        const list = (state && state.slots) || [];
-        const ok = function (s) { return s && s.srcUrl && CONFIG.HLS_RE.test(s.srcUrl); };
-        const cands = [state.mainSlot, state.activeSlot, state.lastSlot];
-        for (let i = 0; i < cands.length; i++) if (ok(cands[i])) return cands[i];
-        return list.find(ok) || null;
+    function segHasUrl() {
+        return (state.slots || []).some(function (s) { return s && s.srcUrl && /^https?:\/\//i.test(String(s.srcUrl)); });
     }
 
     function segPauseAll() {
@@ -9996,7 +10143,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         let mmWas = false, plWas = false;
         try { if (window.__mmCtl && window.__mmCtl.active()) mmWas = !!window.__mmCtl.pause(); } catch (e) {}
         try { const pv = document.getElementById('plVideo'); if (pv && !pv.paused) { pv.pause(); plWas = true; } } catch (e) {}
-        /* 标记成"用户按了暂停"，看门狗 / 自愈逻辑就不会把画面偷偷拉起来 */
+        /* 标成"用户按了暂停"，看门狗 / 自愈就不会偷偷把它拉起来 */
         segResumeState = { was: was, mmWas: mmWas, plWas: plWas, userPaused: !!state.userPaused };
         try { state.userPaused = true; } catch (e) {}
         try { if (typeof voiceKill === 'function') voiceKill('进 M3U8 编辑'); } catch (e) {}
@@ -10004,17 +10151,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }
 
     function segResumeAll() {
-        const s = segResumeState;
+        const r = segResumeState;
         segResumeState = null;
-        if (!s) return;
-        try { state.userPaused = s.userPaused; } catch (e) {}
-        if (s.userPaused) return;                       /* 用户本来是手动暂停的，就别自作主张 */
-        s.was.forEach(function (sl) {
+        if (!r) return;
+        try { state.userPaused = r.userPaused; } catch (e) {}
+        if (r.userPaused) return;                 /* 本来就是手动暂停的，别自作主张 */
+        r.was.forEach(function (sl) {
             if (!sl || !sl.media) return;
             try { const p = sl.media.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
         });
-        if (s.mmWas) { try { window.__mmCtl.play(); } catch (e) {} }
-        if (s.plWas) {
+        if (r.mmWas) { try { window.__mmCtl.play(); } catch (e) {} }
+        if (r.plWas) {
             try {
                 const pv = document.getElementById('plVideo');
                 if (pv) { const p = pv.play(); if (p && p.catch) p.catch(function () {}); }
@@ -10025,20 +10172,19 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
     function openSegEditor() {
         if (!isTop) return;
-        const slot = segPickSlot();
-        if (!slot) {
-            const localOnly = (state.slots || []).some(function (s) {
-                return s && s.media && !s.srcUrl && s._localBlobs && s._localBlobs.length;
-            });
-            try {
-                toast(localOnly ? '本地文件的分片地址是浏览器内部地址，编辑导出没有意义；换个网络 m3u8 再试'
-                                : '没有可编辑的 m3u8，先加载一路 m3u8');
-            } catch (e) {}
+        if (!segHasUrl()) {
+            try { toast('这一版还没有加载网络 m3u8 的视频，先加一路 m3u8'); } catch (e) {}
             return;
         }
         segPauseAll();
+        if (currentEdit) closeEditor();
         openPanelShell();
-        openEditor(slot.srcUrl);
+        const linksSection = document.getElementById('m5-links-section');
+        if (linksSection) linksSection.style.display = 'block';
+        const ew = document.getElementById('m5-editor-wrap');
+        if (ew) ew.style.display = 'none';
+        renderLinks();
+        requestAnimationFrame(placePanelFixed);
     }
 
     const segBtn = document.getElementById('bSeg');
@@ -10056,7 +10202,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v110 静态目录</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v111 静态目录</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10070,7 +10216,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v110 静态目录';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v111 静态目录';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -11208,7 +11354,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v110';
+  window.__PL_VER = 'v111';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
