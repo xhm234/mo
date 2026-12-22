@@ -3246,7 +3246,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v111 静态目录';
+      t.textContent = '344553 + v112 静态目录';
       t.style.background = '';
       t.style.color = '';
     }
@@ -8878,6 +8878,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         else if (act === 'multi-select-all') multiSelectAllToggle();
         else if (act === 'range-start') startRangeFrom(parseInt(btn.dataset.i, 10));
         else if (act === 'track-toggle') toggleTracking();
+        else if (act === 'dl-all') downloadVideo(false);
+        else if (act === 'dl-marked') downloadVideo(true);
         else if (act === 'exit-preview') exitPreview();
         else if (act === 'diag-toggle') toggleDiag();
     }
@@ -8973,6 +8975,184 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         });
         try { h.loadSource(blobUrl); h.attachMedia(v); } catch (e) { nativeIt(); }
         return v;
+    }
+
+
+    /* ==================== 下载视频（把分片拼成一个文件） ====================
+       浏览器里没有"边下边写盘"的接口（iOS 更没有），做法是：
+       按清单顺序把分片抓下来，最后拼成一个 Blob 交给系统下载。
+         · .ts 分片 → 拼成一个 .ts   （VLC / nPlayer / Infuse 直接放）
+         · fMP4 分片（#EXT-X-MAP + .m4s）→ 拼成一个 .mp4（带 init 段）
+         · AES-128 加密的分片顺手用 WebCrypto 解开；SAMPLE-AES 解不了，只提示
+         · 抓分片先直连，失败走页面配的 m3u8 中转代理
+         · 下载期间把编辑器预览停掉，省一份流量 */
+    let dlAbort = null;
+
+    function dlGuessExt(items) {
+        const first = (items[0] && items[0].url) || '';
+        return /\.m4s(\?|$)|\.mp4(\?|$)/i.test(first) ? 'mp4' : 'ts';
+    }
+
+    function dlBaseName() {
+        let u = currentEditUrl || '';
+        try { u = new URL(u, location.href).pathname; } catch (e) {}
+        const seg = u.split('/').filter(Boolean).pop() || '';
+        let n = '';
+        try { n = decodeURIComponent(seg); } catch (e) { n = seg; }
+        n = String(n).replace(/\.(m3u8|txt)$/i, '').replace(/[\\/:*?"<>|]+/g, '_').trim();
+        return n || 'video';
+    }
+
+    async function dlFetchBuf(url, signal) {
+        const tries = [];
+        const base = (typeof hlsProxyBase === 'function') ? hlsProxyBase() : '';
+        if (base) { try { tries.push(hlsProxyWrap(base, url)); } catch (e) {} }
+        if (!tries.length || tries[0] !== url) tries.push(url);
+        let lastErr = null;
+        for (let i = 0; i < tries.length; i++) {
+            try {
+                const r = await fetch(tries[i], { signal: signal });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return await r.arrayBuffer();
+            } catch (e) {
+                if (e && e.name === 'AbortError') throw e;
+                lastErr = e;
+            }
+        }
+        throw lastErr || new Error('下载失败');
+    }
+
+    /* 只在清单里找一个 AES-128 key；SAMPLE-AES 这类解不了 */
+    function dlKeyInfo(edit) {
+        const onItem = edit.items.map(function (it) {
+            return (it.tags || []).find(function (t) { return /^#EXT-X-KEY/i.test(t); });
+        }).find(Boolean);
+        const line = onItem || edit.header.concat(edit.footer).find(function (l) { return /^#EXT-X-KEY/i.test(l); });
+        if (!line) return null;
+        const m = line.match(/METHOD=([A-Za-z0-9-]+)/);
+        const method = m ? m[1].toUpperCase() : '';
+        if (method !== 'AES-128') return { unsupported: method || '未知' };
+        const um = line.match(/URI="([^"]+)"/);
+        if (!um) return { unsupported: '缺 KEY URI' };
+        const ivm = line.match(/IV=0x([0-9a-fA-F]+)/);
+        return { uri: um[1], iv: ivm ? ivm[1] : '' };
+    }
+
+    async function dlDecrypt(buf, keyBytes, ivHex, seq) {
+        let iv = new Uint8Array(16);
+        if (ivHex) {
+            const h = String(ivHex).replace(/^0x/i, '');
+            for (let i = 0; i < 16; i++) iv[i] = parseInt(h.substr(i * 2, 2) || '0', 16);
+        } else {
+            let v = seq;
+            for (let i = 15; i >= 0 && v > 0; i--) { iv[i] = v & 0xff; v = Math.floor(v / 256); }
+        }
+        const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-CBC' }, false, ['decrypt']);
+        return await crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, key, buf);
+    }
+
+    async function downloadVideo(onlyMarked) {
+        if (dlAbort) { try { dlAbort.abort(); } catch (e) {} return; }
+        if (!currentEdit || !currentEdit.items.length) { setStatus('清单是空的，没什么可下', '#ef4444'); return; }
+
+        const all = currentEdit.items;
+        const picks = onlyMarked
+            ? Array.from(selectedIndices).sort(function (a, b) { return a - b; })
+                .map(function (i) { return { i: i, it: all[i] }; }).filter(function (o) { return o.it; })
+            : all.map(function (it, i) { return { i: i, it: it }; });
+        if (!picks.length) { setStatus('先标记要下的分片', '#ef4444'); return; }
+
+        const ext = dlGuessExt(picks.map(function (o) { return o.it; }));
+        const ctrl = new AbortController();
+        dlAbort = ctrl;
+        updateEditorActions();
+        pauseEditorVideo();
+
+        let keyBytes = null, keyIv = '', note = '';
+        try {
+            const ki = dlKeyInfo(currentEdit);
+            if (ki && ki.unsupported) note = ki.unsupported;
+            else if (ki && ki.uri) {
+                keyBytes = new Uint8Array(await dlFetchBuf(toAbsolute(ki.uri, currentEditUrl), ctrl.signal));
+                keyIv = ki.iv;
+            }
+        } catch (e) { note = '取密钥失败'; }
+
+        const total = picks.length;
+        const bufs = new Array(total);
+        const CONC = 3;
+        let done = 0, bytes = 0, failMsg = '';
+        const t0 = Date.now();
+
+        async function worker(from) {
+            for (let k = from; k < total; k += CONC) {
+                if (ctrl.signal.aborted) return;
+                let buf = await dlFetchBuf(picks[k].it.url, ctrl.signal);
+                if (keyBytes) {
+                    try { buf = await dlDecrypt(buf, keyBytes, keyIv, picks[k].i); }
+                    catch (e) { if (!failMsg) failMsg = '解密失败'; }
+                }
+                bufs[k] = buf;
+                done++;
+                bytes += buf.byteLength || 0;
+                if (done === total || done % 2 === 0) {
+                    const mb = (bytes / 1048576).toFixed(1);
+                    const sp = bytes / 1048576 / Math.max(0.5, (Date.now() - t0) / 1000);
+                    setStatus('下载中 ' + done + '/' + total + ' 片 · ' + mb + 'MB · ' + sp.toFixed(1) + 'MB/s（点「取消下载」可停）', '#2563eb');
+                }
+            }
+        }
+
+        try {
+            const n = Math.min(CONC, total);
+            await Promise.all(Array.from({ length: n }, function (_, i) { return worker(i); }));
+        } catch (e) {
+            if (!(e && e.name === 'AbortError')) failMsg = (e && e.message) || '中断';
+        }
+        dlAbort = null;
+        updateEditorActions();
+
+        if (ctrl.signal.aborted) { setStatus('已取消，没生成文件', '#d97706'); return; }
+
+        const got = bufs.filter(Boolean);
+        if (!got.length) {
+            setStatus('一片都没下下来' + (failMsg ? '：' + failMsg : '（多半是跨域，去配置里填 m3u8 中转代理）'), '#ef4444');
+            return;
+        }
+
+        /* fMP4 必须带上 #EXT-X-MAP 的 init 段，否则整块放不了 */
+        if (ext === 'mp4') {
+            const map = currentEdit.header.concat(currentEdit.footer).find(function (l) { return /^#EXT-X-MAP/i.test(l); }) || '';
+            const mm = map.match(/URI="([^"]+)"/);
+            if (mm) {
+                try { got.unshift(await dlFetchBuf(toAbsolute(mm[1], currentEditUrl))); } catch (e) {}
+            }
+        }
+
+        const name = dlBaseName() + (total < all.length ? '-剪' + total + '片' : '') + '.' + ext;
+        const blob = new Blob(got, { type: ext === 'mp4' ? 'video/mp4' : 'video/mp2t' });
+        const mb = (blob.size / 1048576).toFixed(1);
+
+        try {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = name;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 120000);
+        } catch (e) {
+            setStatus('生成文件失败：' + ((e && e.message) || e), '#ef4444');
+            return;
+        }
+
+        const bits = ['已生成 ' + name + ' · ' + mb + 'MB，等系统下载框确认'];
+        if (got.length < total) bits.push('只下到 ' + got.length + '/' + total + ' 片，文件不完整');
+        if (note) bits.push(note + ' 加密流，拼出来可能放不了');
+        setStatus(bits.join(' · '), (got.length < total || note) ? '#d97706' : '#059669');
+        try { if (typeof toast === 'function') toast('已发起下载 ' + name); } catch (e) {}
     }
 
     function previewSegment(i) {
@@ -9925,6 +10105,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     function updateEditorActions() {
         const c = $('#m5-editor-actions');
         if (!c) return;
+        c.style.flexWrap = 'wrap';
+        const dlBtn = function (act, label) {
+            return '<button data-act="' + act + '" style="flex:1;min-width:62px;background:' +
+                (dlAbort ? 'linear-gradient(135deg,#f59e0b,#d97706)' : 'linear-gradient(135deg,#0ea5e9,#0284c7)') +
+                ';color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(14,165,233,0.3);">' +
+                label + '</button>';
+        };
         if (multiSelectMode) {
             const total = currentEdit ? currentEdit.items.length : 0;
             const isAllSelected = total > 0 && selectedIndices.size === total;
@@ -9935,7 +10122,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             c.innerHTML = `
                 <button data-act="multi-select-all" style="flex:0 0 auto;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;">${isAllSelected ? '清空' : '全选'}</button>
                 ${undoBtn}
-                <button data-act="multi-delete" style="flex:1;background:${confirming ? 'linear-gradient(135deg,#b91c1c,#7f1d1d)' : 'linear-gradient(135deg,#ef4444,#dc2626)'};color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(239,68,68,0.35);">${confirming ? '确认删除 ' + selectedIndices.size + ' 个？' : '删除标记 (' + selectedIndices.size + ')'}</button>
+                ${dlBtn('dl-marked', dlAbort ? '取消下载' : '下载(' + selectedIndices.size + ')')}
+                <button data-act="multi-delete" style="flex:1;min-width:94px;background:${confirming ? 'linear-gradient(135deg,#b91c1c,#7f1d1d)' : 'linear-gradient(135deg,#ef4444,#dc2626)'};color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(239,68,68,0.35);">${confirming ? '确认删除 ' + selectedIndices.size + ' 个？' : '删除标记 (' + selectedIndices.size + ')'}</button>
             `;
         } else {
             const reloadBtn = loadedFromCache
@@ -9943,8 +10131,9 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
                 : '';
             c.innerHTML = `
                 ${reloadBtn}
-                <button data-act="editor-save" style="flex:1;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(5,150,105,0.35);">保存</button>
-                <button data-act="editor-shortcut" style="flex:1;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(124,58,237,0.35);">转M3U8</button>
+                ${dlBtn('dl-all', dlAbort ? '取消下载' : '下载')}
+                <button data-act="editor-save" style="flex:1;min-width:62px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(5,150,105,0.35);">保存</button>
+                <button data-act="editor-shortcut" style="flex:1;min-width:76px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(124,58,237,0.35);">转M3U8</button>
             `;
         }
     }
@@ -10202,7 +10391,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v111 静态目录</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v112 静态目录</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10216,7 +10405,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v111 静态目录';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v112 静态目录';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -11354,7 +11543,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v111';
+  window.__PL_VER = 'v112';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
