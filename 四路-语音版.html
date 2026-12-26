@@ -3199,7 +3199,9 @@ class Slot {
     /* 全屏请求交给整页（documentElement），这样底部工具栏仍然悬浮在画面上层，
        槽位只用 .fs 铺满可视区 —— 安卓 Chrome / 桌面能隐藏地址栏，iOS 自动退化为纯 CSS 铺满 */
     const target = document.documentElement;
-    const req = target.requestFullscreen || target.webkitRequestFullscreen || target.webkitRequestFullScreen;
+    /* 语音版：只用 CSS 铺满，不向系统要真全屏——iOS 会把悬浮工具条和语音条一起盖住 */
+    const req = window.__noSystemFs ? null
+      : (target.requestFullscreen || target.webkitRequestFullscreen || target.webkitRequestFullScreen);
     if (req) {
       try {
         const p = req.call(target, { navigationUI: 'hide' });
