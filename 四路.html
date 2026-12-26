@@ -465,7 +465,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 .cfg-btn.primary{background:var(--accent);color:#fff}
 .cfg-btn.danger{background:rgba(255,80,80,.16);color:#ff9b9b}
 .cfg-note{font-size:11.5px;color:var(--text-dim);line-height:1.6;margin-top:8px}
-.cfg-list{margin-top:2px}
+.cfg-list{margin-top:2px;max-height:246px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;padding-right:2px}
+.cfg-list::-webkit-scrollbar{width:0}
 .cfg-item{display:flex;align-items:center;gap:8px;padding:10px;margin-bottom:8px;border:1px solid var(--border);border-radius:10px;background:#000}
 .cfg-item .ci-main{flex:1;min-width:0}
 .cfg-item .ci-name{font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -634,6 +636,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   </button>
   <button class="icon-btn" id="bBlur" title="背景模糊">
     <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 0 1 0 15.6V4.2z" opacity=".95"/><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>
+  </button>
+  <button class="icon-btn" id="bScan" title="局域网扫描">
+    <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3z"/><path d="M12 7a5 5 0 1 0 5 5h-2a3 3 0 1 1-3-3V7z"/><circle cx="12" cy="12" r="1.6"/><path d="M13 1h6v2h-6zM17 5h4v2h-4z"/></svg>
   </button>
   <button class="icon-btn" id="bCustom" title="自定义工具条">
     <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
@@ -1913,6 +1918,9 @@ function refreshCloseBtn() {
   btn.classList.toggle('off', !state.slots.some(s => s.media));
 }
 
+/* 保持常亮总开关：false = 不向系统申请 wakeLock，播放时照常自动息屏。
+   原来是播放就锁常亮，用户要求关掉；改回 true 即恢复原来的行为。 */
+const KEEP_AWAKE = false;
 let wakeLock = null;
 let wakeTimer = null;
 let wakeWarned = false;
@@ -1930,6 +1938,10 @@ function anyPlaying() {
   return false;
 }
 async function refreshWakeLock() {
+  if (!KEEP_AWAKE) {
+    if (wakeLock) { try { await wakeLock.release(); } catch (e) {} wakeLock = null; }
+    return;
+  }
   if (!('wakeLock' in navigator)) {
     if (!wakeWarned && anyPlaying()) {
       wakeWarned = true;
@@ -2966,6 +2978,7 @@ class Slot {
     if (this.screen) this.screen.classList.toggle('is-audio', !!isAudio);
     if (this.audioName) this.audioName.textContent = this.name || '';
     this._syncCover(url);
+    try { if (window.__segEditor && window.__segEditor.refresh) window.__segEditor.refresh(); } catch (e) {}
     return true;
   }
 
@@ -3003,6 +3016,7 @@ class Slot {
         }
       }
     } catch (e) {}
+    try { if (window.__segEditor && window.__segEditor.refresh) window.__segEditor.refresh(); } catch (e) {}
   }
 
   togglePlay() {
@@ -3246,7 +3260,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v113 静态目录';
+      t.textContent = '344553 + v126';
       t.style.background = '';
       t.style.color = '';
     }
@@ -7776,7 +7790,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       main.className = 'ci-main';
       var nm = document.createElement('div');
       nm.className = 'ci-name';
-      nm.textContent = (e.enc ? '🔒 ' : '') + (e.name || ('配置 ' + (i + 1))) + (isMine(e) ? ' · 我的' : '');
+      nm.textContent = (e.enc ? '🔒 ' : '') + (e.name || ('配置 ' + (i + 1))) +
+        (e.enc && e.no ? '  #' + e.no : '') + (isMine(e) ? ' · 我的' : '');
       var sub = document.createElement('div');
       sub.className = 'ci-sub';
       sub.textContent = (e.enc ? ('加密 · 编号 ' + (e.no || '—') + ' · ') : '') +
@@ -7820,7 +7835,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       title: '这条配置已加密',
       fields: [{
         key: 'pwd', type: 'password', maxlength: 4,
-        placeholder: '4 位数字',
+        placeholder: '',
       }],
       validate: function (v) { return /^\d{4}$/.test(v.pwd) ? '' : '请输入 4 位数字密码'; },
       okText: '解锁',
@@ -8023,7 +8038,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             } catch (e) { list = []; }
           }
 
-          /* 编号保持原样（配置 YYYYMMDD-XXXX），备注只是接在后面便于区分 */
+          /* 编号保持原样，备注只是接在后面便于区分 */
           var note = String(v.note || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 20);
           var finalName = note ? (autoName + ' · ' + note) : autoName;
 
@@ -8381,10 +8396,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
 <script>
 /* ==================== M3U8 分片编辑（底部工具条 → M3U8） ====================
-   面板、配色、窗口、滑动多选、窗口化渲染、缓存取流全部来自用户给的
-   「m3u8探测推送_3000分片优化版.js」v5.7，布局与颜色一行未改；
-   只做了接口融合：① 取当前这一路的 m3u8 并走页面配置的中转代理 ② 编辑器自己用
-   blob+原生 HLS 播放 ③ 点开时四路全停、退出后按原样接着播。 */
+   基线 v109（播放逻辑一行未动），只在它上面叠加功能层。 */
 
 (function () {
     'use strict';
@@ -8417,6 +8429,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     let trackingEnabled = true;
     let currentActiveIdx = -1;
     let previewingSegmentIdx = -1;
+    let realignIdx = -1;        // 编辑后要落到新列表的哪一片（-1 = 沿用时间）
     let savedMainTime = 0;
     let savedMainWasPlaying = false;
     let scanDebounceTimer = null;
@@ -8788,8 +8801,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
                     '<span style="color:#6b7280;font-size:11px;font-weight:600;flex-shrink:0;">#' + (i + 1) + '</span>' +
                     '<span style="font-size:13px;color:#0f172a;font-weight:700;flex-shrink:0;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(item.title) + '</span>' +
                     '<span style="color:#94a3b8;font-size:10px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">\u00b7 ' + escapeHtml(shortUrlTail(url)) + '</span>' +
-                    '<button data-act="push-player" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(5,150,105,0.3);">\u590d\u5236</button>' +
-                    '<button data-act="link-edit" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(124,58,237,0.3);">\u7f16\u8f91</button>' +
+                    '<button data-role="link-copy" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(5,150,105,0.3);">\u590d\u5236</button>' +
+                    '<button data-role="link-edit" data-i="' + i + '" style="flex-shrink:0;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 6px rgba(124,58,237,0.3);">\u7f16\u8f91</button>' +
                 '</div>';
 
             const copyBtn = document.createElement('button');
@@ -8804,6 +8817,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             inner.appendChild(copyBtn);
             outer.appendChild(inner);
             wrap.appendChild(outer);
+
+            /* 编辑/复制直接绑当前行捕获的 url：以前点按钮时去 linkList[data-i] 取，
+               列表一刷新（删了视频、重新渲染）下标就对不上，点了等于没点。 */
+            const editBtn = content.querySelector('[data-role="link-edit"]');
+            if (editBtn) editBtn.addEventListener('click', function (ev) { ev.stopPropagation(); openEditor(url); });
+            const copyInline = content.querySelector('[data-role="link-copy"]');
+            if (copyInline) copyInline.addEventListener('click', function (ev) { ev.stopPropagation(); copyToClip(url, copyInline); });
 
             makeLinkSwipeable(inner, content, function () { openEditor(url); });
         });
@@ -8876,8 +8896,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         else if (act === 'multi-delete') deleteSelected();
         else if (act === 'multi-undo') undoDelete();
         else if (act === 'multi-select-all') multiSelectAllToggle();
+        else if (act === 'multi-clear') clearMarks();
+        else if (act === 'multi-copy') copyMarked();
         else if (act === 'range-start') startRangeFrom(parseInt(btn.dataset.i, 10));
         else if (act === 'track-toggle') toggleTracking();
+        else if (act === 'dl-mp4') mp4Action();
         else if (act === 'dl-all') downloadVideo(false);
         else if (act === 'dl-marked') downloadVideo(true);
         else if (act === 'exit-preview') exitPreview();
@@ -9152,6 +9175,165 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         try { if (typeof toast === 'function') toast('已发起下载 ' + name); } catch (e) {}
     }
 
+
+    /* ==================== 转 MP4（交给后端 remux 服务，无损转封装） ====================
+       同源直连 /api/*：页面由 remux_serve 一起托管时，才具备这个能力。
+       走的是编辑器此刻的清单（buildM3U8），所以修剪过的片段 = 只转剩下的。 */
+    let rmState = { ok: false, busy: false, id: '', pct: 0, file: '', lastId: '', done: false, poll: 0 };
+
+    function rmReset() {
+        if (rmState.poll) { clearTimeout(rmState.poll); rmState.poll = 0; }
+        rmState.busy = false; rmState.id = ''; rmState.pct = 0;
+        rmState.file = ''; rmState.lastId = ''; rmState.done = false;
+    }
+
+    function rmJson(path, opt) {
+        return fetch(path, Object.assign({ credentials: 'same-origin' }, opt || {}))
+            .then(function (r) { return r.json(); });
+    }
+
+    function rmPing() {
+        return rmJson('/api/ping').then(function (d) {
+            rmState.ok = !!(d && d.ok && d.ffmpeg_ok);
+            return rmState.ok;
+        }).catch(function () { rmState.ok = false; return false; });
+    }
+
+    function rmStamp() {
+        const d = new Date();
+        const p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+    }
+
+    function rmAskName() {
+        const def = rmStamp();
+        let v = null;
+        try {
+            v = window.prompt('给这条视频起个名字（不用写 .mp4）\n转完会在 /sdcard/vids 里看到它', def);
+        } catch (e) { v = def; }
+        if (v === null) return '';
+        v = String(v).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim();
+        if (v.toLowerCase().endsWith('.mp4')) v = v.slice(0, -4).trim();
+        if (!v) v = def;
+        return v.slice(0, 48);
+    }
+
+    function rmBaseDir() {
+        try {
+            const u = new URL(currentEditUrl, location.href);
+            u.search = ''; u.hash = '';
+            u.pathname = u.pathname.replace(/[^/]*$/, '');
+            return u.href;
+        } catch (e) { return ''; }
+    }
+
+    async function mp4Action() {
+        if (!isTop) return;
+
+        /* 正在转 → 这一下是取消 */
+        if (rmState.busy) {
+            const id = rmState.id;
+            if (rmState.poll) { clearTimeout(rmState.poll); rmState.poll = 0; }
+            if (id) { try { await rmJson('/api/cancel/' + id, { method: 'POST' }); } catch (e) {} }
+            rmState.busy = false; rmState.id = '';
+            setStatus('已取消转换', '#d97706');
+            updateEditorActions();
+            return;
+        }
+
+        /* 刚转完 → 这一下是取文件 */
+        if (rmState.done && rmState.lastId) {
+            const fid = rmState.lastId;
+            location.href = '/file/' + fid;
+            setStatus('开始下载，等系统下载框确认（详情里能看到进度）', '#059669');
+            /* 给 Safari 几秒发起下载，之后按钮复位，方便再转一条 */
+            setTimeout(function () {
+                if (!rmState.busy) { rmState.done = false; rmState.lastId = ''; updateEditorActions(); }
+            }, 5000);
+            return;
+        }
+
+        if (!currentEdit || !currentEdit.items.length) { setStatus('清单是空的，没什么可转', '#ef4444'); return; }
+
+        if (!rmState.ok) {
+            const alive = await rmPing();
+            if (!alive) {
+                setStatus('没连上转码服务：这个页面要由 remux_serve 一起托管（8090 端口）才有这个按钮', '#ef4444');
+                return;
+            }
+        }
+
+        const text = buildM3U8(currentEdit);
+        const nm = rmAskName();
+        if (!nm) { setStatus('已取消（没填名字）', '#d97706'); return; }
+        const payload = { m3u8_text: text, base: rmBaseDir(), name: nm };
+
+        rmState.busy = true; rmState.pct = 0; rmState.done = false; rmState.lastId = '';
+        pauseEditorVideo();                       /* 别跟后端抢带宽，也省电 */
+        setStatus('提交给后端…', '#2563eb');
+        updateEditorActions();
+
+        let r = null;
+        try {
+            r = await rmJson('/api/remux', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        } catch (e) {
+            rmState.busy = false;
+            setStatus('提交失败：' + ((e && e.message) || e), '#ef4444');
+            updateEditorActions();
+            return;
+        }
+        if (!r || r.error || !r.id) {
+            rmState.busy = false;
+            setStatus((r && r.error) ? r.error : '后端没给任务号', '#ef4444');
+            updateEditorActions();
+            return;
+        }
+
+        rmState.id = r.id;
+        updateEditorActions();
+
+        const tick = async function () {
+            if (!rmState.id) return;
+            let j = null;
+            try { j = await rmJson('/api/job/' + rmState.id); } catch (e) { j = null; }
+
+            if (j && !j.error) {
+                rmState.pct = j.pct || 0;
+                rmState.file = j.file || '';
+
+                if (j.state === 'done') {
+                    rmState.busy = false; rmState.id = ''; rmState.done = true;
+                    rmState.lastId = j.id;
+                    updateEditorActions();
+                    setStatus('已生成 ' + j.file + ' · ' + ((j.size || 0) / 1048576).toFixed(1) + 'MB · 用时 ' + (j.cost || 0) + 's（点「下载 MP4」取回）', '#059669');
+                    try { if (typeof toast === 'function') toast('MP4 转好了：' + j.file); } catch (e) {}
+                    return;
+                }
+                if (j.state === 'error' || j.state === 'canceled') {
+                    rmState.busy = false; rmState.id = '';
+                    updateEditorActions();
+                    setStatus((j.state === 'error' ? '转换失败：' : '已取消：') + (j.msg || ''), '#ef4444');
+                    return;
+                }
+
+                const head = j.state === 'queued'
+                    ? '排队中'
+                    : '转 MP4 ' + Math.round(j.pct || 0) + '%';
+                const tail = (j.out_sec ? ' · 已转 ' + Math.round(j.out_sec) + 's' : '') +
+                    (j.speed ? ' · ' + j.speed : '') +
+                    (j.size ? ' · ' + (j.size / 1048576).toFixed(1) + 'MB' : '');
+                setStatus(head + tail + '（后端在转，可以先关面板看片）', '#2563eb');
+                updateEditorActions();
+            }
+            rmState.poll = setTimeout(tick, 1200);
+        };
+        tick();
+    }
+
     function previewSegment(i) {
         if (!isTop || !currentEdit || !currentEdit.items[i]) return;
         if (previewingSegmentIdx === i) { exitPreview(); return; }
@@ -9233,11 +9415,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
     async function openEditor(url, forceFresh) {
         if (!isTop) return;
+        rmReset();
+        rmPing();
         multiSelectMode = false;
         selectedIndices.clear();
         trackingEnabled = true;
         currentActiveIdx = -1;
         previewingSegmentIdx = -1;
+        realignIdx = -1;
         savedMainTime = 0;
         savedMainWasPlaying = false;
         updateTrackButtonUI();
@@ -9315,6 +9500,8 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     const CACHE_PREFIX = 'm3u8cache:';
     const CACHE_TTL = 30 * 60 * 1000;
     const CACHE_MAX = 6;
+    /* 手动编辑过的清单保留 12 小时：不然半小时后重开，删掉的分片又从源头清单里回来了 */
+    const EDIT_TTL = 12 * 60 * 60 * 1000;
 
     function cacheKeyOf(url) { return CACHE_PREFIX + url; }
 
@@ -9344,14 +9531,14 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             if (!raw) return null;
             const o = JSON.parse(raw);
             if (!o || !o.text || !o.t) return null;
-            if (Date.now() - o.t > CACHE_TTL) return null;
+            if (Date.now() - o.t > (o.ttl || CACHE_TTL)) return null;
             return o.text;
         } catch (e) { return null; }
     }
 
-    function writeLocalCache(url, text) {
+    function writeLocalCache(url, text, ttl) {
         try {
-            localStorage.setItem(cacheKeyOf(url), JSON.stringify({ t: Date.now(), text: text }));
+            localStorage.setItem(cacheKeyOf(url), JSON.stringify({ t: Date.now(), text: text, ttl: ttl || CACHE_TTL }));
             pruneCache();
         } catch (e) {}
     }
@@ -9509,6 +9696,27 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
     function invalidateTimeline() { timelineCache = null; }
 
+    /* 编辑前记下「播放头（或正在预览的那片）在第几个分片」 */
+    function anchorIdxForEdit() {
+        if (!currentEdit || !currentEdit.items.length) return -1;
+        if (previewingSegmentIdx !== -1) return previewingSegmentIdx;
+        const v = document.getElementById('m5-editor-video');
+        if (!v || !isFinite(v.currentTime)) return -1;
+        const tl = getTimeline();
+        if (!tl.length) return -1;
+        return Math.max(0, indexAtTime(v.currentTime));
+    }
+
+    /* 把旧下标换算成删除后的新下标：删掉的下标里有多少个在它前面，就往前挪几位 */
+    function remapAfterDelete(anchor, deletedArr) {
+        if (anchor < 0) return -1;
+        let shift = 0;
+        for (let k = 0; k < deletedArr.length; k++) if (deletedArr[k] < anchor) shift++;
+        const len = currentEdit ? currentEdit.items.length : 0;
+        if (!len) return -1;
+        return Math.max(0, Math.min(anchor - shift, len - 1));
+    }
+
     // 把某个分片行滚进列表可视区（只滚列表容器，不带动整页）
     // 行高固定，滚动定位用算术算，不读 getBoundingClientRect（省一次强制布局）
     const ROW_STRIDE = 64;      // 58 行高 + 6 间距
@@ -9644,7 +9852,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         const n = selectedIndices.size;
         if (!n) return (prefix || '') + '标记已清空 · 点分片左侧方框继续标记';
         const sec = markedDuration();
-        return (prefix || '') + '已标记 ' + n + ' 个 · 共 ' + formatTime(Math.round(sec)) + ' · 点「删除标记」一次性删除';
+        return (prefix || '') + '已标记 ' + n + ' 个 · 共 ' + formatTime(Math.round(sec)) + ' · 「复制标记」拷成清单去 8090 转 MP4 / 「删除标记」删掉这些 / 「清除标记」重选';
     }
 
     function toggleMark(i) {
@@ -9751,6 +9959,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         list.style.touchAction = 'pan-y';
 
         list.addEventListener('pointerdown', (e) => {
+            list.__ptrDown = true;              // 按着的时候不许重绘列表，免得点空
             if (e.target.closest('button')) return;
             const row = findRowOf(e.target);
             if (!row) return;
@@ -9779,6 +9988,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         const settle = () => {
             const d = swipeDrag;
             swipeDrag = null;
+            if (list.__ptrDown) { list.__ptrDown = false; scheduleWindowRefresh(); }
             if (!d || !d.dragging) return;
             const off = d.row.__swipeOff || 0;
             if (Math.abs(off) >= 46) {
@@ -9792,6 +10002,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         };
         list.addEventListener('pointerup', settle);
         list.addEventListener('pointercancel', settle);
+        /* 手指在列表外面松开时列表收不到 pointerup，兜一层，别让 __ptrDown 卡住 */
+        const releaseAnywhere = () => {
+            if (!list.__ptrDown) return;
+            setTimeout(() => { if (!swipeDrag) { list.__ptrDown = false; scheduleWindowRefresh(); } }, 0);
+        };
+        window.addEventListener('pointerup', releaseAnywhere, true);
+        window.addEventListener('pointercancel', releaseAnywhere, true);
     }
 
     // 点「开始选择」：这一片立即标记为起点并弹回，接着点另一片结束连选
@@ -9885,9 +10102,16 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }
 
     // 编辑后延迟重建播放源：连续删/改只重载一次
+    /* 编辑结果同时写内存 + localStorage。以前只写内存，于是：
+       ① 单条左滑删除根本没写缓存，退出编辑再点「编辑」，删掉的又回来了；
+       ② 批量删只写到内存，刷新页面/半小时过期后同样会从源头清单复活。
+       现在两者都写，编辑态给 12h TTL；想恢复原始清单点「重新拉取」。 */
     function syncMemoryCache() {
         if (!currentEditUrl || !currentEdit) return;
-        try { MEM_CACHE.set(currentEditUrl, buildM3U8(currentEdit)); } catch (e) {}
+        let text = '';
+        try { text = buildM3U8(currentEdit); } catch (e) { return; }
+        try { MEM_CACHE.set(currentEditUrl, text); } catch (e) {}
+        try { writeLocalCache(currentEditUrl, text, EDIT_TTL); } catch (e) {}
     }
 
     function schedulePreviewRebuild() {
@@ -9913,7 +10137,22 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
             updateEditorForPreview();
         }
 
+        /* 分片全删了就别再拿空清单去重建播放源：旧画面会一直停在预览框里，
+           看着就像「删完了还剩一条视频」。 */
+        if (!currentEdit.items.length) {
+            realignIdx = -1;
+            try { video.pause(); } catch (e) {}
+            try { if (editorHls) { editorHls.destroy(); editorHls = null; } } catch (e) {}
+            try { video.removeAttribute('src'); video.load(); } catch (e) {}
+            const st0 = $('#m5-editor-status');
+            if (st0) { st0.textContent = '分片已删空 · 点「重新拉取」可恢复原始清单'; st0.style.color = '#d97706'; }
+            return;
+        }
+
         const prevTime = keepTime ? video.currentTime : 0;
+        const wasPlaying = !video.paused && !video.ended;   // 编辑前是暂停的，重建后别自己播
+        const targetIdx = realignIdx;
+        realignIdx = -1;
         if (editorTimeUpdateHandler) {
             video.removeEventListener('timeupdate', editorTimeUpdateHandler);
             editorTimeUpdateHandler = null;
@@ -9941,13 +10180,20 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         };
         video.addEventListener('timeupdate', editorTimeUpdateHandler);
 
-        if (keepTime && prevTime > 0) {
-            const onMeta = () => {
-                video.removeEventListener('loadedmetadata', onMeta);
-                try { video.currentTime = Math.min(prevTime, Math.max(0, total - 0.5)); } catch (e) {}
-            };
-            video.addEventListener('loadedmetadata', onMeta, { once: true });
-        }
+        /* 对齐：优先落到「编辑前正在看的那一片」在新列表里的位置，避免按旧秒数回跳 */
+        const tlNow = getTimeline();
+        const seekTo = () => {
+            try {
+                if (targetIdx >= 0 && tlNow[targetIdx]) {
+                    video.currentTime = tlNow[targetIdx].start + 0.05;
+                    if (DIAG_ON) diag('对齐', '编辑后播放位置 → 新列表 #' + (targetIdx + 1) + ' · ' + formatTime(Math.round(tlNow[targetIdx].start)));
+                    return;
+                }
+                if (keepTime && prevTime > 0) video.currentTime = Math.min(prevTime, Math.max(0, total - 0.5));
+            } catch (e) {}
+        };
+        if (video.readyState >= 1) seekTo();
+        else video.addEventListener('loadedmetadata', seekTo, { once: true });
         video.play().catch(() => {});
 
         const status = $('#m5-editor-status');
@@ -9983,6 +10229,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     }
 
     let winStart = -1, winEnd = -1;
+    let pendingWindowRefresh = false;   // 手指按着列表期间攒下的重绘请求，松手后补一次
+
+    function scheduleWindowRefresh() {
+        if (!pendingWindowRefresh) return;
+        pendingWindowRefresh = false;
+        setTimeout(function () { try { updateListWindow(true); } catch (e) {} }, 40);
+    }
 
     function rowHTML(i, it, timeline) {
         const tl = timeline[i];
@@ -10023,6 +10276,15 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         const list = document.getElementById('m5-editor-list');
         if (!list || !currentEdit) return;
         const total = currentEdit.items.length;
+        /* 手指按在列表上时不重绘：innerHTML 一换，正被点的那个节点就被抽走，
+           iOS 上表现成「点了没反应」（分片多、跟播自动滚动时最容易撞上）。 */
+        if (list.__ptrDown) { pendingWindowRefresh = true; return; }
+        if (!total) {
+            winStart = winEnd = -1;
+            list.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:20px 10px;text-align:center;line-height:1.8;">这一版清单已经删空了<br><span style="font-size:11px;">想恢复原始分片，点下面的「重新拉取」</span></div>';
+            lastTrackedRow = null;
+            return;
+        }
         const w = computeWindow();
         if (!force && w.start === winStart && w.end === winEnd) return;
         winStart = w.start; winEnd = w.end;
@@ -10103,35 +10365,65 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         const c = $('#m5-editor-actions');
         if (!c) return;
         c.style.flexWrap = 'wrap';
-        const dlBtn = function (act, label) {
-            return '<button data-act="' + act + '" style="flex:1;min-width:62px;background:' +
-                (dlAbort ? 'linear-gradient(135deg,#f59e0b,#d97706)' : 'linear-gradient(135deg,#0ea5e9,#0284c7)') +
-                ';color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(14,165,233,0.3);">' +
-                label + '</button>';
-        };
+        const nb = 'flex:0 0 auto;border-radius:8px;padding:9px 11px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;';
+        const sb = nb + 'background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;';
         if (multiSelectMode) {
             const total = currentEdit ? currentEdit.items.length : 0;
-            const isAllSelected = total > 0 && selectedIndices.size === total;
-            const confirming = Date.now() < deleteConfirmUntil && selectedIndices.size >= 10;
-            const undoBtn = undoState
-                ? `<button data-act="multi-undo" style="flex:0 0 auto;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;border:none;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;">撤销</button>`
-                : '';
-            c.innerHTML = `
-                <button data-act="multi-select-all" style="flex:0 0 auto;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;">${isAllSelected ? '清空' : '全选'}</button>
-                ${undoBtn}
-                ${dlBtn('dl-marked', dlAbort ? '取消下载' : '下载(' + selectedIndices.size + ')')}
-                <button data-act="multi-delete" style="flex:1;min-width:94px;background:${confirming ? 'linear-gradient(135deg,#b91c1c,#7f1d1d)' : 'linear-gradient(135deg,#ef4444,#dc2626)'};color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(239,68,68,0.35);">${confirming ? '确认删除 ' + selectedIndices.size + ' 个？' : '删除标记 (' + selectedIndices.size + ')'}</button>
-            `;
-        } else {
-            const reloadBtn = loadedFromCache
-                ? `<button data-act="editor-reload" style="flex:0 0 auto;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;">重新拉取</button>`
-                : '';
-            c.innerHTML = `
-                ${reloadBtn}
-                ${dlBtn('dl-all', dlAbort ? '取消下载' : '下载')}
-                <button data-act="editor-save" style="flex:1;min-width:62px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(5,150,105,0.35);">保存</button>
-                <button data-act="editor-shortcut" style="flex:1;min-width:76px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 10px rgba(124,58,237,0.35);">转M3U8</button>
-            `;
+            const n = selectedIndices.size;
+            const isAllSelected = total > 0 && n === total;
+            const confirming = Date.now() < deleteConfirmUntil && n >= 10;
+            /* 按钮栏只建一次，之后勾选只改文案：以前每次勾选都重建 innerHTML，
+               手指正按着的按钮被换掉，iOS 上就表现成「点了没反应」。 */
+            if (!c.querySelector('[data-act="multi-copy"]')) {
+                c.innerHTML =
+                    '<button data-act="multi-select-all" style="' + sb + '">全选</button>' +
+                    '<button data-act="multi-clear" style="' + sb + '">清除标记</button>' +
+                    '<button data-act="multi-undo" style="' + nb + 'display:none;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;border:none;">撤销</button>' +
+                    '<button data-act="multi-copy" style="' + nb + 'flex:1;min-width:104px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;box-shadow:0 3px 10px rgba(5,150,105,0.3);">复制标记</button>' +
+                    '<button data-act="dl-marked" style="' + nb + 'flex:1;min-width:86px;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;border:none;box-shadow:0 3px 10px rgba(14,165,233,0.3);">TS下载</button>' +
+                    '<button data-act="multi-delete" style="' + nb + 'flex:1;min-width:112px;background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff;border:none;box-shadow:0 3px 10px rgba(239,68,68,0.35);">删除标记</button>';
+            }
+            const setTxt = function (act, t) {
+                const b = c.querySelector('[data-act="' + act + '"]');
+                if (b && b.textContent !== t) b.textContent = t;
+            };
+            setTxt('multi-select-all', isAllSelected ? '清空' : '全选');
+            setTxt('multi-copy', '复制标记' + (n ? '(' + n + ')' : ''));
+            setTxt('dl-marked', dlAbort ? '取消TS下载' : ('TS下载' + (n ? '(' + n + ')' : '')));
+            setTxt('multi-delete', confirming ? ('确认删除 ' + n + ' 个？') : ('删除标记' + (n ? '(' + n + ')' : '')));
+            const undoB = c.querySelector('[data-act="multi-undo"]');
+            if (undoB) undoB.style.display = undoState ? '' : 'none';
+            const dlB = c.querySelector('[data-act="dl-marked"]');
+            if (dlB) dlB.style.background = dlAbort ? 'linear-gradient(135deg,#f59e0b,#d97706)' : 'linear-gradient(135deg,#0ea5e9,#0284c7)';
+            const delB = c.querySelector('[data-act="multi-delete"]');
+            if (delB) delB.style.background = confirming ? 'linear-gradient(135deg,#b91c1c,#7f1d1d)' : 'linear-gradient(135deg,#ef4444,#dc2626)';
+            return;
+        }
+        const mp4Label = rmState.busy
+            ? (rmState.pct ? '转 MP4 ' + Math.round(rmState.pct) + '%' : '转 MP4…')
+            : (rmState.done && rmState.lastId ? '下载 MP4' : '转 MP4');
+        const mp4Bg = rmState.busy ? 'linear-gradient(135deg,#f59e0b,#d97706)'
+            : (rmState.done ? 'linear-gradient(135deg,#10b981,#059669)' : 'linear-gradient(135deg,#0ea5e9,#0284c7)');
+        if (!c.querySelector('[data-act="editor-save"]')) {
+            c.innerHTML =
+                '<button data-act="editor-reload" style="' + sb + 'display:none;">重新拉取</button>' +
+                '<button data-act="dl-mp4" style="' + nb + 'flex:1;min-width:70px;color:#fff;border:none;">转 MP4</button>' +
+                '<button data-act="dl-all" style="' + nb + 'flex:1;min-width:70px;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;border:none;box-shadow:0 3px 10px rgba(14,165,233,0.3);">TS下载</button>' +
+                '<button data-act="editor-save" style="' + nb + 'flex:1;min-width:70px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;border:none;box-shadow:0 3px 10px rgba(5,150,105,0.35);">保存</button>' +
+                '<button data-act="editor-shortcut" style="' + nb + 'flex:1;min-width:86px;background:linear-gradient(135deg,#8b5cf6,#7c3aed);color:#fff;border:none;box-shadow:0 3px 10px rgba(124,58,237,0.35);">转M3U8</button>';
+        }
+        const reloadB = c.querySelector('[data-act="editor-reload"]');
+        if (reloadB) reloadB.style.display = (loadedFromCache || (currentEdit && !currentEdit.items.length)) ? '' : 'none';
+        const mp4B = c.querySelector('[data-act="dl-mp4"]');
+        if (mp4B) {
+            if (mp4B.textContent !== mp4Label) mp4B.textContent = mp4Label;
+            mp4B.style.background = mp4Bg;
+        }
+        const dlAllB = c.querySelector('[data-act="dl-all"]');
+        if (dlAllB) {
+            const t2 = dlAbort ? '取消TS下载' : 'TS下载';
+            if (dlAllB.textContent !== t2) dlAllB.textContent = t2;
+            dlAllB.style.background = dlAbort ? 'linear-gradient(135deg,#f59e0b,#d97706)' : 'linear-gradient(135deg,#0ea5e9,#0284c7)';
         }
     }
 
@@ -10146,15 +10438,101 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         setStatus(isAllSelected ? '标记已清空 · 点分片左侧方框继续标记' : markSummaryText());
     }
 
+    /* 「清除标记」：只把勾选清掉，仍留在标记模式，可以马上重新选 */
+    function clearMarks() {
+        if (!currentEdit) return;
+        selectedIndices.clear();
+        clearRangeAnchor();
+        updateListWindow(true);
+        updateEditorActions();
+        setStatus('标记已清空 · 点分片左侧方框继续标记', '#d97706');
+    }
+
+    /* 复制文本：先试 Clipboard API，局域网 http 下通常没有，再退回 textarea + execCommand */
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (e) {}
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;';
+            document.body.appendChild(ta);
+            ta.select();
+            try { ta.setSelectionRange(0, text.length); } catch (e) {}
+            const ok2 = document.execCommand && document.execCommand('copy');
+            document.body.removeChild(ta);
+            return !!ok2;
+        } catch (e) { return false; }
+    }
+
+    /* 自动复制被拦时的兜底：清单摊在一个只读框里，长按也能拷走 */
+    function showCopyBox(text, n) {
+        let box = document.getElementById('m5-copybox');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'm5-copybox';
+            box.style.cssText = 'position:fixed;z-index:95;left:50%;transform:translateX(-50%);bottom:24px;width:min(92vw,520px);background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.25);padding:12px;';
+            box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                '<b style="font-size:13px;color:#0f172a;">标记清单（<span id="m5-copybox-n">0</span> 段）· 长按全选复制</b>' +
+                '<button data-copybox="close" style="border:none;background:#f1f5f9;color:#475569;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;">关闭</button></div>' +
+                '<textarea id="m5-copybox-ta" readonly style="width:100%;height:150px;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:10px;padding:8px;font-size:11px;line-height:1.5;color:#334155;font-family:ui-monospace,Menlo,monospace;-webkit-user-select:text;user-select:text;"></textarea>';
+            document.body.appendChild(box);
+            box.addEventListener('click', function (e) {
+                if (e.target.closest('[data-copybox="close"]')) box.style.display = 'none';
+            });
+        }
+        box.style.display = 'block';
+        const ta = box.querySelector('#m5-copybox-ta');
+        ta.value = text;
+        box.querySelector('#m5-copybox-n').textContent = n;
+        try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) {}
+    }
+
+    /* 「复制标记」：把勾选的这几分片单独拼成一份清单复制走，拿去 8090 粘贴转 MP4。
+       不动当前列表、也不清勾选，复制完还能接着改（所以才有「清除标记」重选）。 */
+    async function copyMarked() {
+        if (!currentEdit) return;
+        const total = currentEdit.items.length;
+        if (!selectedIndices.size) {
+            setStatus('先点分片左侧方框，勾上要复制的分片，再点「复制标记」', '#ef4444');
+            return;
+        }
+        const idx = Array.from(selectedIndices).sort(function (a, b) { return a - b; });
+        const items = idx.filter(function (i) { return i >= 0 && i < total; })
+                         .map(function (i) { return currentEdit.items[i]; });
+        const sec = items.reduce(function (s0, it) { return s0 + (parseFloat(it.duration) || 0); }, 0);
+        const header = (currentEdit.header && currentEdit.header.length)
+            ? currentEdit.header.slice()
+            : ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:10'];
+        const text = buildM3U8({ header: header, items: items, footer: [] });
+        const okCopy = await copyText(text);
+        if (DIAG_ON) diag('复制标记', (okCopy ? '已复制' : '自动复制失败') + ' ' + items.length + ' 段 · ' + formatTime(Math.round(sec)));
+        if (okCopy) {
+            setStatus('已复制 ' + items.length + ' 段（' + formatTime(Math.round(sec)) + '）· 去 8090 粘贴清单转 MP4，基础地址可以留空 · 勾选还在，可以接着改', '#059669');
+        } else {
+            showCopyBox(text, items.length);
+            setStatus('浏览器不让自动复制，下面框里长按全选也能拷走', '#d97706');
+        }
+    }
+
     function handleItemDelete(i) {
         if (!isTop || !currentEdit) return;
+        const anchorBefore = anchorIdxForEdit();
         if (previewingSegmentIdx !== -1) { previewingSegmentIdx = -1; updateEditorForPreview(); }
         currentEdit.items.splice(i, 1);
+        realignIdx = remapAfterDelete(anchorBefore, [i]);
         if (DIAG_ON) diag('删除', '单片 #' + (i + 1) + ' 已删 · 剩 ' + currentEdit.items.length + ' 个');
         invalidateTimeline();
         selectedIndices.clear();
         rangeAnchor = -1;
+        syncMemoryCache();          // 单片删掉也要落盘，否则重新进编辑又冒出来
         renderEditor();
+        if (!currentEdit.items.length && multiSelectMode) { multiSelectMode = false; updateMultiToggleText(); renderEditor(); }
         schedulePreviewRebuild();
     }
 
@@ -10165,7 +10543,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         rangeAnchor = -1;
         const status = $('#m5-editor-status');
         if (status) {
-            status.textContent = '标记模式 · 点分片左侧方框勾选 · 点分片本体照旧定位/预览 · 最后一次性删除';
+            status.textContent = '标记模式 · 点左侧方框勾选 · 「复制标记」把勾选的拷成清单 / 「删除标记」删掉勾选的 / 「清除标记」重选';
             status.style.color = '#d97706';
         }
         renderEditor();
@@ -10199,14 +10577,17 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         }
         deleteConfirmUntil = 0;
 
+        const anchorBefore = anchorIdxForEdit();
         if (previewingSegmentIdx !== -1) { previewingSegmentIdx = -1; updateEditorForPreview(); }
         const arr = Array.from(selectedIndices).sort((a, b) => b - a);
         const removed = arr.map(i => ({ i: i, item: currentEdit.items[i] })).filter(o => o.item);
         rangeAnchor = -1;
         for (const i of arr) currentEdit.items.splice(i, 1);
         invalidateTimeline();
+        realignIdx = remapAfterDelete(anchorBefore, arr);
         selectedIndices.clear();
         renderEditor();
+        if (!currentEdit.items.length && multiSelectMode) { multiSelectMode = false; updateMultiToggleText(); renderEditor(); }
         syncMemoryCache();
         schedulePreviewRebuild();
 
@@ -10220,10 +10601,16 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 
     function undoDelete() {
         if (!undoState || !currentEdit) return;
+        const anchorBefore = anchorIdxForEdit();
         for (const o of undoState.items) {
             if (o.i <= currentEdit.items.length) currentEdit.items.splice(o.i, 0, o.item);
         }
         invalidateTimeline();
+        if (anchorBefore >= 0) {
+            let back = 0;
+            for (const o of undoState.items) if (o.i <= anchorBefore) back++;
+            realignIdx = Math.max(0, Math.min(anchorBefore + back, currentEdit.items.length - 1));
+        }
         if (DIAG_ON) diag('撤销', '恢复 ' + undoState.items.length + ' 个分片 · 现 ' + currentEdit.items.length + ' 个');
         clearUndo();
         renderEditor();
@@ -10277,6 +10664,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         trackingEnabled = true;
         currentActiveIdx = -1;
         previewingSegmentIdx = -1;
+        realignIdx = -1;
         savedMainTime = 0;
         savedMainWasPlaying = false;
         updateTrackButtonUI();
@@ -10382,13 +10770,24 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
         closeSeg();
     });
 
-    window.__segEditor = { open: openSegEditor, close: closeSeg };
+    /* 面板开着的时候四路那边删了/换了视频，清单页要跟着刷新，
+       否则会留着一条已经删掉的视频，点「编辑」还能进去。 */
+    function refreshLinksIfVisible() {
+        try {
+            const p = document.getElementById('m5-tool-panel');
+            const ls = document.getElementById('m5-links-section');
+            if (!p || p.style.display !== 'flex') return;
+            if (!ls || ls.style.display === 'none') return;
+            renderLinks();
+        } catch (e) {}
+    }
+    window.__segEditor = { open: openSegEditor, close: closeSeg, refresh: refreshLinksIfVisible };
 })();
 //（注：内容由AI生成）
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v113 静态目录</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v126</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10402,7 +10801,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v113 静态目录';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v126';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -10847,9 +11246,44 @@ if ('serviceWorker' in navigator) {
   color:#fff;font:600 13px/1 -apple-system,sans-serif;padding:10px 16px;border-radius:10px;
   opacity:0;transition:opacity .18s;pointer-events:none;white-space:nowrap}
 #plHud.on{opacity:1}
+/* ---------- 局域网扫描（从「更多 → 局域网扫描」进；扫描跑在服务器那边，才看得见手机） ---------- */
+#plScan{position:absolute;inset:0;z-index:70;display:none;background:#0b0b0d;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 12px);
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;pointer-events:auto}
+#plScan.on{display:block}
+#plScan .ps-top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#plScan .ps-top b{flex:1;color:#f2f2f5;font:700 16px/1.2 -apple-system,sans-serif}
+#plScan .ps-top button{border:0;background:#ffffff1a;color:#d8d8de;width:30px;height:30px;border-radius:15px;
+  font:400 17px/1 -apple-system,sans-serif}
+#plScan .ps-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#plScan .ps-bar button{border:0;border-radius:10px;background:#b06bff;color:#fff;font:600 14px/1 -apple-system,sans-serif;padding:12px 16px}
+#plScan .ps-bar button:disabled{background:#2c2c30;color:#77777f}
+#plScan .ps-bar span{flex:1;color:#8e8e98;font:500 12px/1.4 -apple-system,sans-serif}
+#plScan .ps-tip{background:#3a2a00;color:#ffd27a;font:500 12px/1.6 -apple-system,sans-serif;border-radius:9px;padding:9px 11px;margin-bottom:10px}
+#plScan .ps-h{color:#8e8e98;font:600 12px/1 -apple-system,sans-serif;margin:14px 2px 7px;display:flex;gap:6px;align-items:center}
+#plScan .ps-h i{font-style:normal;color:#66666e}
+#plScan .ps-box{background:#17171a;border-radius:12px;overflow:hidden}
+#plScan .ps-box.hot{max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#plScan .ps-row{display:flex;align-items:center;gap:9px;padding:12px;border-bottom:1px solid #26262a;
+  background:#17171a;position:relative;z-index:1}
+#plScan .ps-row:last-child{border-bottom:0}
+#plScan .ps-row .ip{flex:1;min-width:0;color:#f0f0f4;font:600 14px/1.3 ui-monospace,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#plScan .ps-row .bd{flex:none;font:600 10px/1 -apple-system,sans-serif;color:#9be7b0;background:#1d3a26;border-radius:5px;padding:3px 6px}
+#plScan .ps-row .ur{flex:1;min-width:0;color:#9fa3ad;font:500 11px/1.35 ui-monospace,monospace;word-break:break-all}
+#plScan .ps-row .nm2{color:#e8e8ec;font:600 13px/1.3 -apple-system,sans-serif;margin-bottom:2px}
+#plScan .ps-cp{border:0;background:#ffffff14;color:#cfcfd6;border-radius:7px;padding:7px 9px;font:600 11px/1 -apple-system,sans-serif;flex:none}
+#plScan .ps-op{border:0;background:#b06bff;color:#fff;border-radius:7px;padding:7px 10px;font:600 11px/1 -apple-system,sans-serif;flex:none}
+#plScan .ps-empty{color:#5e5e66;text-align:center;padding:20px 8px;font:500 12px/1.7 -apple-system,sans-serif}
+#plScan{padding:calc(env(safe-area-inset-top,0px) + 8px) 10px calc(env(safe-area-inset-bottom,0px) + 8px)}
+#plScan .ps-top{margin-bottom:8px}
+#psFrame{display:block;width:100%;height:calc(100% - 46px);border:0;border-radius:14px;background:#141317}
+#plScan .ps-ft{color:#55555d;font:500 11px/1.7 -apple-system,sans-serif;margin-top:14px}
 </style>
 
 <div id="plLayer">
+  <div id="plScan">
+    <div class="ps-top"><b>局域网扫描</b><button id="psX">×</button></div>
+    <iframe id="psFrame" src="about:blank" title="局域网扫描"></iframe>
+  </div>
   <video id="plVideo" playsinline webkit-playsinline preload="metadata"></video>
   <div id="plDim"></div>
   <div id="plTop">
@@ -11338,7 +11772,7 @@ if ('serviceWorker' in navigator) {
     if (act === 'refresh'){ refresh(); }
     else if (act === 'add'){ try { pick(); } catch (e) {} }
     else if (act === 'drawer'){ closeMenu(); openDrawer(); return; }
-    else if (act === 'prev'){ playAt(cur - 1); }
+      else if (act === 'prev'){ playAt(cur - 1); }
     else if (act === 'next'){ playAt(cur + 1); }
     else if (act === 'dimdown'){ setDim(dimLevel + 0.12); menuDim(); return; }
     else if (act === 'dimup'){ setDim(dimLevel - 0.12); menuDim(); return; }
@@ -11365,7 +11799,57 @@ if ('serviceWorker' in navigator) {
     closeMenu();
   });
 
-  /* ---------- 按钮 ---------- */
+window.__plLanScan = function(){
+  var mask = document.getElementById('plScan');
+  if (!mask) return;
+  var LY = document.getElementById('plLayer');
+  var wasOpen = !!(LY && LY.classList.contains('show'));
+  if (LY) LY.classList.add('show');
+  mask.setAttribute('data-wasopen', wasOpen ? '1' : '0');
+  mask.classList.add('on');
+  try { closeMenu(); } catch (e) {}
+  try { clearTimeout(idleTimer); layer.classList.remove('idle'); } catch (e) {}
+  var F = document.getElementById('psFrame');
+  if (F){
+    F.onload = function(){
+      try {
+        var d = F.contentDocument;
+        if (!d || !d.body) return;
+        /* 旧版扫描页没有 embed 支持时，外层代劳：藏掉它自己的标题、自动点一次扫描 */
+        if (d.body.classList && d.body.classList.contains('embed')) return;
+        var g = d.querySelector('.grab'), h = d.querySelector('.head');
+        if (g) g.style.display = 'none';
+        if (h) h.style.display = 'none';
+        d.body.style.paddingTop = '8px';
+        var b = d.getElementById('scanBtn');
+        if (b) setTimeout(function(){ try { b.click(); } catch (e) {} }, 150);
+      } catch (e) {}
+    };
+    F.src = '/lanscan.html?embed=1&auto=1&t=' + Date.now();
+  }
+};
+
+(function(){
+  var sb = document.getElementById('bScan');
+  if (sb) sb.addEventListener('click', function(){ try { window.__plLanScan(); } catch (e) {} });
+  function shutScan(){
+    var mask = document.getElementById('plScan');
+    var F = document.getElementById('psFrame');
+    if (F) F.src = 'about:blank';
+    if (!mask) return;
+    mask.classList.remove('on');
+    var LY = document.getElementById('plLayer');
+    if (mask.getAttribute('data-wasopen') !== '1' && LY) LY.classList.remove('show');
+  }
+  window.__plScanClose = shutScan;
+  var XV = document.getElementById('psX');
+  if (XV) XV.addEventListener('click', shutScan);
+  window.addEventListener('message', function(e){
+    if (e && e.data === 'lanscan-close'){ try { shutScan(); } catch (err) {} }
+  });
+})();
+
+/* ---------- 按钮 ---------- */
   document.getElementById('plClose').addEventListener('click', function(){ close(); });
   btnPlay.addEventListener('click', togglePlay);
   document.getElementById('plPrevC').addEventListener('click', function(){ playAt(cur - 1); });
@@ -11540,7 +12024,7 @@ if ('serviceWorker' in navigator) {
     resumeOthers();
   }
 
-  window.__PL_VER = 'v113';
+  window.__PL_VER = 'v115-lan';
   try { btnLoop.classList.add('on'); btnLoop.textContent = '循环 开'; } catch (e) {}
   window.__plOpen = openPl;
   window.__plClose = close;
@@ -11679,10 +12163,10 @@ if ('serviceWorker' in navigator) {
   var META = {
     bPlay:'播放', bPause:'暂停', bMute:'静音', bAdd:'添加', bMode:'主次', bList:'列表',
     bCast:'投屏', bLayout:'布局', bFull:'全屏', bClose:'删除', bSave:'保存', bClear:'清空',
-    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊'
+    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊', bScan:'扫描'
   };
   var ALL = Object.keys(META);
-  var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bFull','bClose','bSave','bClear','bSeg','bConfig'];
+  var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bFull','bClose','bSave','bClear','bSeg','bConfig','bScan'];
   var LIMIT = 15, KEY = 'tbOrder.v2';
   var order = load();
 
@@ -11859,14 +12343,6 @@ if ('serviceWorker' in navigator) {
   <div class="modal">
     <h3>内网媒体库</h3>
     <div id="libHint"></div>
-    <input class="link-input" id="libBase" placeholder="站点地址，留空＝当前站点（只有从 OpenList 打开才有效）" autocomplete="off">
-    <input class="link-input" id="libPath" placeholder="/本地存储" autocomplete="off">
-    <input class="link-input" id="libToken" placeholder="令牌（可选，后台生成）" autocomplete="off">
-    <div class="row">
-      <button class="opt" id="libGo">列出目录</button>
-      <button class="opt opt-ghost" id="libUp">上一级</button>
-      <button class="opt opt-ghost" id="libDiag">诊断</button>
-    </div>
     <div id="libList"></div>
     <div class="row">
       <button class="opt" id="libFill">填满空窗</button>
@@ -11882,7 +12358,8 @@ if ('serviceWorker' in navigator) {
 #libList{max-height:38vh;overflow:auto;-webkit-overflow-scrolling:touch;margin:6px 0;text-align:left;font-size:13px}
 #libList .li{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.08)}
 #libList .li input{width:18px;height:18px;flex:0 0 auto;margin:0}
-#libList .li .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#libList .li .nm{flex:1;min-width:0;overflow:hidden;word-break:break-word;line-height:1.3;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
 #libList .li .sz{opacity:.55;font-size:11px;flex:0 0 auto}
 #libList .li.dir .nm{color:#c9a6ff}
 #libList .tip{padding:10px 6px;opacity:.7;line-height:1.5;text-align:left;white-space:pre-wrap;font-size:12px}
@@ -11897,19 +12374,14 @@ if ('serviceWorker' in navigator) {
   const B = window.__libBridge || {};
   const say = t => { if (B.toast) B.toast(t); };
   const listEl = document.getElementById('libList');
-  const baseEl = document.getElementById('libBase');
-  const pathEl = document.getElementById('libPath');
-  const tkEl = document.getElementById('libToken');
+  /* 输入框已移除：固定读「全部」，不再让用户手填地址/路径/令牌 */
+  const baseEl = document.getElementById('libBase') || { value: '' };
+  const pathEl = document.getElementById('libPath') || { value: '/全部' };
+  const tkEl = document.getElementById('libToken') || { value: '' };
   const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|ts|mp3|m4a|aac|wav|flac|m3u8)$/i;
-  let curPath = '/本地存储';
+  let curPath = '/全部';
 
-  try {
-    const st = JSON.parse(localStorage.getItem('libCfg') || '{}');
-    if (st.base) baseEl.value = st.base;
-    if (st.path) curPath = st.path;
-    if (st.tk) tkEl.value = st.tk;
-  } catch (e) {}
-  pathEl.value = curPath;
+  curPath = '/全部';
 
   const saveCfg = () => { try { localStorage.setItem('libCfg', JSON.stringify({ base: baseEl.value.trim(), path: curPath, tk: tkEl.value.trim() })); } catch (e) {} };
   const apiBase = () => baseEl.value.trim().replace(/\/+$/, '');
@@ -11927,7 +12399,7 @@ if ('serviceWorker' in navigator) {
     let txt, color;
     if (!b) {
       if (isHttpsPage) {
-        txt = '当前站点 ' + location.origin + ' 不是 OpenList：读不到内网。请用 OpenList 的「HTML render」打开本页，或在第一栏填 https 的 OpenList 地址。';
+        txt = '当前站点 ' + location.origin + ' 不是 OpenList：读不到内网。请用 OpenList 的「HTML render」打开本页，请改用 https 的 OpenList 地址打开本页。';
         return finish(txt, '#ffb3b3');
       }
       txt = '当前站点 ' + location.origin + '（同源，直接读）';
@@ -12006,26 +12478,48 @@ if ('serviceWorker' in navigator) {
     tip(lines.join('\n'));
   }
 
+  function dispName(n) {
+    /* 列表只显示文件名，不显示路径 */
+    var k = String(n || '').lastIndexOf('/');
+    return k >= 0 ? n.slice(k + 1) : n;
+  }
+
+  function backRow() {
+    if (curPath === '/全部') return null;
+    const r = document.createElement('div');
+    r.className = 'li dir';
+    const nm = document.createElement('span');
+    nm.className = 'nm'; nm.textContent = '‹ 返回全部';
+    r.appendChild(nm);
+    r.addEventListener('click', () => { curPath = '/全部'; saveCfg(); go(); });
+    return r;
+  }
+
   function render(items) {
     listEl.innerHTML = '';
-    if (!items.length) return tip('这个目录里没有视频');
+    const bk = backRow(); if (bk) listEl.appendChild(bk);
+    if (!items.length) {
+      const d = document.createElement('div'); d.className = 'tip';
+      d.textContent = '这个目录里没有可播放的文件';
+      listEl.appendChild(d); return;
+    }
     items.forEach(it => {
       const row = document.createElement('div');
       row.className = 'li' + (it.is_dir ? ' dir' : '');
       if (it.is_dir) {
         const nm = document.createElement('span');
-        nm.className = 'nm'; nm.textContent = it.name;
+        nm.className = 'nm'; nm.textContent = dispName(it.name);
         const sz = document.createElement('span');
         sz.className = 'sz'; sz.textContent = '目录 ›';
         row.appendChild(nm); row.appendChild(sz);
-        row.addEventListener('click', () => { curPath = joinPath(curPath, it.name); pathEl.value = curPath; saveCfg(); go(); });
+        row.addEventListener('click', () => { curPath = joinPath(curPath, it.name); saveCfg(); go(); });
       } else {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.dataset.path = joinPath(curPath, it.name);
         cb.dataset.name = it.name;
         const nm = document.createElement('span');
-        nm.className = 'nm'; nm.textContent = it.name;
+        nm.className = 'nm'; nm.textContent = dispName(it.name);
         const sz = document.createElement('span');
         sz.className = 'sz'; sz.textContent = human(it.size);
         row.appendChild(cb); row.appendChild(nm); row.appendChild(sz);
@@ -12071,7 +12565,12 @@ if ('serviceWorker' in navigator) {
 
   function renderStatic(items) {
     listEl.innerHTML = '';
-    if (!items.length) return tip('这个目录里没有视频');
+    const bk2 = backRow(); if (bk2) listEl.appendChild(bk2);
+    if (!items.length) {
+      const d2 = document.createElement('div'); d2.className = 'tip';
+      d2.textContent = '这个目录里没有可播放的文件';
+      listEl.appendChild(d2); return;
+    }
     items.forEach(it => {
       const row = document.createElement('div');
       row.className = 'li' + (it.is_dir ? ' dir' : '');
@@ -12095,9 +12594,9 @@ if ('serviceWorker' in navigator) {
   }
 
   function go() {
-    curPath = (pathEl.value.trim() || '/').replace(/\/{2,}/g, '/');
+    curPath = (curPath || '/全部').replace(/\/{2,}/g, '/');
     if (curPath.charAt(0) !== '/') curPath = '/' + curPath;
-    pathEl.value = curPath; saveCfg();
+    saveCfg();
     envLine();
     if (!apiBase() && isHttpsPage) {
       return tip('这个页面是从 ' + location.origin + ' 打开的，它下面没有 OpenList 的接口。\n请改从 OpenList 的「HTML render」打开本页（地址形如 http://192.168.8.18:5244/...），那里是同源，能直接读目录。');
@@ -12107,15 +12606,20 @@ if ('serviceWorker' in navigator) {
     api('/api/fs/list', { path: curPath, password: '', page: 1, per_page: 0, refresh: false })
       .then(d => {
         const all = (d && d.content) || [];
-        const keep = all.filter(x => x.is_dir || VIDEO_RE.test(x.name));
+        const keep = all.filter(x => x.is_dir || VIDEO_RE.test(x.name));  /* 视频/音频/切片清单都列 */
         keep.sort((a, b) => (b.is_dir ? 1 : 0) - (a.is_dir ? 1 : 0));
         render(keep);
       })
       .catch(err => {
+        /* 「/全部」是自家 remux 服务的汇总视图；不是它（比如 OpenList）就退回原目录再读一次 */
+        if (curPath === '/全部'){
+          listEl.innerHTML = '<div class="tip">这台站点的 /api/fs/list 不支持「全部」汇总</div>';
+          return;
+        }
         /* 接口不通不急着报死：先按静态目录再试一次 */
         const u = dirUrlOf(curPath);
         staticList(u);
-        if (err && /401|403/.test(String(err.message))) tip('接口说没权限（' + err.message + '）：先在后台生成令牌填进第三栏。');
+        if (err && /401|403/.test(String(err.message))) tip('接口说没权限（' + err.message + '）：需要在 OpenList 后台允许匿名读取目录。');
       });
   }
 
@@ -12143,13 +12647,10 @@ if ('serviceWorker' in navigator) {
     if (!listEl.childNodes.length) go();
   });
 
-  document.getElementById('libGo').addEventListener('click', go);
-  document.getElementById('libDiag').addEventListener('click', diag);
-  document.getElementById('libUp').addEventListener('click', () => {
-    const p = curPath.replace(/\/+$/, '');
-    curPath = p.slice(0, p.lastIndexOf('/')) || '/';
-    pathEl.value = curPath; saveCfg(); go();
-  });
+  const goBtn = document.getElementById('libGo');
+  if (goBtn) goBtn.addEventListener('click', go);
+  const diagBtn = document.getElementById('libDiag');
+  if (diagBtn) diagBtn.addEventListener('click', diag);
   document.getElementById('libCancel').addEventListener('click', () => mask.classList.remove('show'));
 
   document.getElementById('libFill').addEventListener('click', () => {

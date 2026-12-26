@@ -6,8 +6,8 @@
 
    策略：页面网络优先（3 秒超时），离线/超时直接用本地副本；CDN 脚本缓存优先。 */
 
-const CACHE = 'si4lu-v115';
-const KEEP = ['si4lu-v98'];   /* 主文件 v98 那份历史缓存不动，留作回滚 */
+const CACHE = 'si4lu-v126';
+const KEEP = ['si4lu-v98', 'si4lu-v115'];   /* 主文件 v98 那份历史缓存不动，留作回滚 */
 const PAGES = [
   '/mo/四路.html',
   '/mo/m3u8/四路.html',
