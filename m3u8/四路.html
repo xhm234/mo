@@ -640,6 +640,9 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
   <button class="icon-btn" id="bScan" title="局域网扫描">
     <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3z"/><path d="M12 7a5 5 0 1 0 5 5h-2a3 3 0 1 1-3-3V7z"/><circle cx="12" cy="12" r="1.6"/><path d="M13 1h6v2h-6zM17 5h4v2h-4z"/></svg>
   </button>
+  <button class="icon-btn" id="bNet" title="内网入口">
+    <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.93 6h-2.95a15.7 15.7 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14a7.8 7.8 0 0 1 0-4h3.38a16.6 16.6 0 0 0 0 4H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A8.03 8.03 0 0 1 5.08 16zm2.95-8H5.08a8.03 8.03 0 0 1 4.33-3.56A15.7 15.7 0 0 0 8.03 8zM12 19.96a13.4 13.4 0 0 1-1.91-3.96h3.82A13.4 13.4 0 0 1 12 19.96zM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14a16.6 16.6 0 0 0 0-4h3.38a7.8 7.8 0 0 1 0 4h-3.38z"/></svg>
+  </button>
   <button class="icon-btn" id="bCustom" title="自定义工具条">
     <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
   </button>
@@ -1918,9 +1921,10 @@ function refreshCloseBtn() {
   btn.classList.toggle('off', !state.slots.some(s => s.media));
 }
 
-/* 保持常亮总开关：false = 不向系统申请 wakeLock，播放时照常自动息屏。
-   原来是播放就锁常亮，用户要求关掉；改回 true 即恢复原来的行为。 */
-const KEEP_AWAKE = false;
+/* 保持常亮总开关（默认 true）：只要有一路在播，就申请 wakeLock 阻止自动息屏。
+   含义确认过：用户要的是「有播放就别进熄屏」，不是「别保持常亮」。
+   false 则播放时按系统设置正常息屏。 */
+const KEEP_AWAKE = true;
 let wakeLock = null;
 let wakeTimer = null;
 let wakeWarned = false;
@@ -3260,7 +3264,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v126';
+      t.textContent = '344553 + v127';
       t.style.background = '';
       t.style.color = '';
     }
@@ -10787,7 +10791,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v126</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v127</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10801,7 +10805,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v126';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v127';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -12163,7 +12167,8 @@ window.__plLanScan = function(){
   var META = {
     bPlay:'播放', bPause:'暂停', bMute:'静音', bAdd:'添加', bMode:'主次', bList:'列表',
     bCast:'投屏', bLayout:'布局', bFull:'全屏', bClose:'删除', bSave:'保存', bClear:'清空',
-    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊', bScan:'扫描'
+    bClip:'剪贴', bSeg:'分片', bTheme:'主题', bConfig:'配置', bBlur:'模糊', bScan:'扫描',
+    bNet:'内网'
   };
   var ALL = Object.keys(META);
   var DEFAULT = ['bPlay','bPause','bMute','bAdd','bMode','bList','bLayout','bFull','bClose','bSave','bClear','bSeg','bConfig','bScan'];
@@ -12339,6 +12344,243 @@ window.__plLanScan = function(){
 })();
 
 </script>
+<!-- ============ 内网入口（8080 / 8090）：只做跳转，页内不取数 ============ -->
+<style>
+#bNet{color:#c9a6ff}
+#bNet:active{transform:scale(.82)}
+#lnMask{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .16s;z-index:20001}
+#lnMask.on{opacity:1;pointer-events:auto}
+#lnSheet{position:fixed;left:0;right:0;bottom:0;z-index:20002;background:#141317;color:#f2f1f5;
+  border-radius:20px 20px 0 0;border-top:1px solid rgba(255,255,255,.10);
+  padding:14px 16px calc(18px + env(safe-area-inset-bottom));
+  transform:translateY(102%);transition:transform .22s cubic-bezier(.2,.8,.2,1);
+  max-height:88vh;overflow:auto;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  text-align:left;-webkit-text-size-adjust:100%}
+#lnSheet.on{transform:none}
+#lnSheet .ln-grab{width:38px;height:4px;border-radius:4px;background:rgba(255,255,255,.18);margin:0 auto 12px}
+#lnSheet .ln-head{display:flex;align-items:center;gap:10px;margin:0 0 4px}
+#lnSheet .ln-head h3{font-size:17px;margin:0;font-weight:650}
+#lnSheet .ln-x{margin-left:auto;width:30px;height:30px;border-radius:50%;border:none;
+  background:rgba(255,255,255,.08);color:#c9c6d2;font-size:15px;line-height:1}
+#lnSheet .ln-sub{font-size:12px;color:#8b8794;margin:2px 0 14px;line-height:1.55}
+#lnSheet .fl{font-size:12px;color:#8b8794;margin:0 0 6px 2px}
+#lnSheet .inp{width:100%;background:#0d0c10;border:1px solid rgba(255,255,255,.10);color:#f2f1f5;
+  border-radius:12px;padding:12px;font:600 16px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;
+  outline:none;-webkit-appearance:none;letter-spacing:.3px;box-sizing:border-box}
+#lnSheet .inp:focus{border-color:rgba(201,166,255,.6);box-shadow:0 0 0 3px rgba(201,166,255,.12)}
+#lnSheet .ports{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+#lnSheet .modes{display:flex;gap:8px;margin-top:12px}
+#lnSheet .modes button{flex:1;padding:10px;border-radius:11px;border:1px solid rgba(255,255,255,.10);
+  background:#0d0c10;color:#c9c6d2;font:600 13px/1 -apple-system,sans-serif}
+#lnSheet .modes button.on{background:rgba(201,166,255,.16);border-color:rgba(201,166,255,.5);color:#efe6ff}
+#lnSheet .mem{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px;
+  background:#0d0c10;border:1px solid rgba(255,255,255,.10);border-radius:12px}
+#lnSheet .mem .t{font-size:14px;font-weight:600}
+#lnSheet .mem .d{font-size:11.5px;color:#8b8794;margin-top:2px;line-height:1.45}
+#lnSheet .sw{flex:0 0 auto;width:50px;height:30px;border-radius:16px;background:#332f3c;border:none;position:relative;transition:background .18s}
+#lnSheet .sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .18s}
+#lnSheet .sw.on{background:#c9a6ff}
+#lnSheet .sw.on::after{transform:translateX(20px)}
+#lnSheet .lk{display:flex;align-items:center;gap:10px;padding:12px;margin-top:10px;border-radius:12px;
+  background:#0d0c10;border:1px solid rgba(255,255,255,.10)}
+#lnSheet .lk .lb{font-size:13.5px;font-weight:600;min-width:0}
+#lnSheet .lk .u{font:400 11.5px/1.35 ui-monospace,Menlo,monospace;color:#8b8794;margin-top:3px;
+  word-break:break-all;max-height:32px;overflow:hidden}
+#lnSheet .lk .go{flex:0 0 auto;margin-left:auto;padding:10px 14px;border-radius:10px;border:none;
+  background:#c9a6ff;color:#1a1020;font:700 13px/1 -apple-system,sans-serif}
+#lnSheet .lk .go:disabled{background:#2a2731;color:#6b6875}
+#lnSheet .lk .cp{flex:0 0 auto;width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.10);
+  background:rgba(255,255,255,.05);color:#b6b1c2;display:flex;align-items:center;justify-content:center}
+#lnSheet .lk .cp svg{width:16px;height:16px;fill:currentColor}
+#lnSheet .foot{font-size:11px;color:#6b6875;margin-top:12px;line-height:1.6;text-align:center}
+</style>
+
+<div id="lnMask"></div>
+<div id="lnSheet">
+  <div class="ln-grab"></div>
+  <div class="ln-head"><h3>内网入口</h3><button class="ln-x" id="lnClose">✕</button></div>
+  <div class="ln-sub">填一次地址，以后点按钮直接跳。<b>只能跳转</b>：本页是 https 时读不到 http 内网接口，跳过去就同源了。</div>
+
+  <div class="fl">主机地址</div>
+  <input class="inp" id="lnHost" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="192.168.8.18">
+
+  <div class="modes">
+    <button class="on" id="lnLan">局域网 IP</button>
+    <button id="lnWan">域名 / 穿透</button>
+  </div>
+
+  <div class="ports">
+    <div><div class="fl">8080 端口</div><input class="inp" id="lnP80" inputmode="numeric" value="8080"></div>
+    <div><div class="fl">8090 端口</div><input class="inp" id="lnP90" inputmode="numeric" value="8090"></div>
+  </div>
+
+  <div class="mem" id="lnMemRow">
+    <div style="min-width:0">
+      <div class="t">记住这个地址</div>
+      <div class="d" id="lnTip">关掉后不留记录，每次打开都是空的 192.168.</div>
+    </div>
+    <button class="sw on" id="lnMem" aria-label="记住地址"></button>
+  </div>
+
+  <div class="lk">
+    <div style="min-width:0"><div class="lb">8080 文件页</div><div class="u" id="lnU80">—</div></div>
+    <button class="cp" id="lnCp80" title="复制这条"><svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg></button>
+    <button class="go" id="lnGo80" disabled>打开</button>
+  </div>
+  <div class="lk">
+    <div style="min-width:0"><div class="lb">8090 成品列表</div><div class="u" id="lnU90">—</div></div>
+    <button class="cp" id="lnCp90" title="复制这条"><svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg></button>
+    <button class="go" id="lnGo90" disabled>打开</button>
+  </div>
+  <div class="foot">地址只存在本机浏览器，不会上传</div>
+</div>
+
+<script>
+(function(){
+  var KEY = 'lanEntry.v1';
+  var $ = function(id){ return document.getElementById(id); };
+  if (!$('lnSheet')) return;
+  var st = { host:'192.168.', p80:'8080', p90:'8090', mode:'lan', mem:true, scheme:'http' };
+  var say = function(t){ try{ if (typeof toast === 'function') return toast(t); }catch(e){} };
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return false;
+      var o = JSON.parse(raw);
+      if(o && typeof o.host === 'string' && o.host){
+        st.host = o.host;
+        st.p80 = o.p80 || '8080'; st.p90 = o.p90 || '8090';
+        st.mode = o.mode === 'wan' ? 'wan' : 'lan';
+        st.scheme = o.scheme === 'https' ? 'https' : 'http';
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  function save(){
+    if(!st.mem){ try{ localStorage.removeItem(KEY); }catch(e){} return; }
+    try{ localStorage.setItem(KEY, JSON.stringify({host:st.host,p80:st.p80,p90:st.p90,mode:st.mode,scheme:st.scheme})); }catch(e){}
+  }
+  function cleanHost(v){
+    v = String(v || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    var m = v.match(/^([^:]+)(?::(\d+))?$/);
+    if(m){
+      if(m[2] && m[1]){
+        if(m[2] === '8090'){ st.p90 = '8090'; }
+        else if(m[2] === '8080'){ st.p80 = '8080'; }
+      }
+      v = m[1];
+    }
+    return v;
+  }
+  function validHost(h){
+    h = h.trim();
+    if(!h) return false;
+    if(/^(\d{1,3}\.){3}\d{1,3}$/.test(h)) return h.split('.').every(function(x){ return +x >= 0 && +x <= 255; });
+    if(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(h)) return true;
+    if(/^localhost$/.test(h)) return true;
+    return false;
+  }
+  function urlFor(port, path){
+    var h = st.host.trim();
+    if(!validHost(h)) return '';
+    return st.scheme + '://' + h + (port ? ':' + port : '') + (path || '/');
+  }
+  function paintLinks(){
+    var a = urlFor(st.p80, '/'), b = urlFor(st.p90, '/files');
+    $('lnU80').textContent = a || '先补全主机地址';
+    $('lnU90').textContent = b || '先补全主机地址';
+    $('lnGo80').disabled = !a;
+    $('lnGo90').disabled = !b;
+  }
+  function paint(){
+    $('lnHost').value = st.host;
+    $('lnP80').value = st.p80;
+    $('lnP90').value = st.p90;
+    $('lnLan').classList.toggle('on', st.mode === 'lan');
+    $('lnWan').classList.toggle('on', st.mode === 'wan');
+    $('lnMem').classList.toggle('on', st.mem);
+    $('lnTip').textContent = st.mem ? '已开启：下次打开自动填回这个地址' : '已关闭：不留记录，下次打开是空的 192.168.';
+    paintLinks();
+  }
+  function openSheet(){
+    paint();
+    $('lnMask').classList.add('on');
+    $('lnSheet').classList.add('on');
+    setTimeout(function(){
+      var el = $('lnHost'); el.focus();
+      try{ el.setSelectionRange(el.value.length, el.value.length); }catch(e){}
+    }, 260);
+  }
+  function closeSheet(){
+    $('lnMask').classList.remove('on');
+    $('lnSheet').classList.remove('on');
+    try{ $('lnHost').blur(); }catch(e){}
+  }
+
+  var btn = $('bNet');
+  if (btn) btn.addEventListener('click', openSheet);
+  $('lnClose').addEventListener('click', closeSheet);
+  $('lnMask').addEventListener('click', closeSheet);
+
+  $('lnHost').addEventListener('input', function(){ st.host = this.value; paintLinks(); save(); });
+  $('lnHost').addEventListener('blur', function(){
+    var v = cleanHost(this.value);
+    if(!v) v = st.mode === 'lan' ? '192.168.' : '';
+    st.host = v; this.value = v; paintLinks(); save();
+  });
+  $('lnP80').addEventListener('input', function(){ st.p80 = this.value.replace(/\D/g,'').slice(0,5); paintLinks(); save(); });
+  $('lnP90').addEventListener('input', function(){ st.p90 = this.value.replace(/\D/g,'').slice(0,5); paintLinks(); save(); });
+
+  $('lnLan').addEventListener('click', function(){
+    st.mode = 'lan'; st.scheme = 'http';
+    $('lnHost').setAttribute('inputmode','decimal');
+    $('lnHost').placeholder = '192.168.8.18';
+    if(!st.host) st.host = '192.168.';
+    paint(); save();
+  });
+  $('lnWan').addEventListener('click', function(){
+    st.mode = 'wan';
+    $('lnHost').setAttribute('inputmode','url');
+    $('lnHost').placeholder = 'vids.abc.com';
+    paint(); save(); $('lnHost').focus();
+  });
+  $('lnMem').addEventListener('click', function(){
+    st.mem = !st.mem; save(); paint();
+    say(st.mem ? '开启记忆，地址会存在本机' : '已关闭记忆，本地不留地址');
+  });
+
+  function go(port, path){
+    var u = urlFor(port, path);
+    if(!u){ say('主机地址还不完整'); return; }
+    save();
+    var w = window.open(u, '_blank', 'noopener');
+    if(!w) say('浏览器拦了新窗口，改成复制链接');
+  }
+  $('lnGo80').addEventListener('click', function(){ go(st.p80, '/'); });
+  $('lnGo90').addEventListener('click', function(){ go(st.p90, '/files'); });
+
+  function copyOne(port, path, label){
+    var u = urlFor(port, path);
+    if(!u){ say('主机地址还不完整'); return; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(u).then(function(){ say('已复制 ' + label); }, function(){ say('复制失败，长按预览手动选'); });
+    } else { say('这个浏览器不支持自动复制'); }
+  }
+  $('lnCp80').addEventListener('click', function(){ copyOne(st.p80, '/', '8080 链接'); });
+  $('lnCp90').addEventListener('click', function(){ copyOne(st.p90, '/files', '8090 链接'); });
+
+  document.querySelector('#lnSheet .ln-head h3').addEventListener('dblclick', function(){
+    st.scheme = st.scheme === 'https' ? 'http' : 'https';
+    paint(); save(); say('协议切成 ' + st.scheme);
+  });
+
+  load(); paint();
+  window.__openNet = openSheet;
+})();
+</script>
+
 <div class="modal-mask" id="libMask">
   <div class="modal">
     <h3>内网媒体库</h3>
