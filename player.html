@@ -329,6 +329,9 @@ body.plOn .bottom-bar{z-index:14050}
 /* ==================== 主次播放模式（复刻蓝本 standalone 交互） ==================== */
 #mmRoot{position:fixed;inset:0;z-index:55;background:#000;display:none;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #mmRoot.show{display:flex}
+/* UC / X5 系内核会把 video 画进独立合成图层，任何浮层都压不住它；
+   主次模式改成"不重叠"：底部给悬浮工具条留出高度，图层面板再乱也盖不到 */
+html.mmUc #mmRoot{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 76px)}
 #mmStage{flex:1;display:flex;min-height:0;min-width:0;gap:3px;padding:2px}
 
 /* 主画面 */
@@ -1154,6 +1157,11 @@ const IS_IOS = (function () {
   return false;
 })();
 if (IS_IOS) document.documentElement.classList.add('ios');
+/* UC / 夸克 / X5 内核：这类浏览器会把视频画进独立图层，CSS 的 z-index 压不住它，
+   只能靠布局让位，别跟它比层级 */
+if (/UCBrowser|Quark|X5|MQQBrowser|MiuiBrowser/i.test(navigator.userAgent || '')) {
+  document.documentElement.classList.add('mmUc');
+}
 
 /* 弱网判定：用来决定"预缓冲攒多少"。弱网下攒 30 秒等于白白下几十 MB，
    而且一卡就要把这些白攒的全丢掉，所以弱网只留 10 秒左右。 */
@@ -3268,7 +3276,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v128';
+      t.textContent = '344553 + v129';
       t.style.background = '';
       t.style.color = '';
     }
@@ -10938,7 +10946,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v128</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v129</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10952,7 +10960,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v128';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v129';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
