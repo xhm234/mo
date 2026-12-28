@@ -541,6 +541,38 @@ select.cfg-input{appearance:none;-webkit-appearance:none}
 .slot.thr::after{content:'已暂缓';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;line-height:1;padding:5px 9px;border-radius:8px;
   border:1px solid rgba(255,209,102,.55);z-index:7;pointer-events:none;white-space:nowrap}
+
+/* ================= v131：主次模式「UI 永远在画面之上」 =================
+   实测（UC 18.8 真机）：单路 / 4 路 video 都压得住 fixed 高 z 层，video 不会逃出容器。
+   所以不用再靠"底部让位"绕，改成三件事同时做：
+   ① 画面与工具栏上下分栏，永不重叠（screen 用 flex:1 1 0，禁止被内容撑高）
+   ② 控制条的层号高于画面 video（video 从 z-index:1 降到 auto）
+   ③ 悬浮工具条、设置面板抬到一切之上 */
+#mmMainWrap .slot{overflow:hidden}
+#mmMainWrap .slot .screen{flex:1 1 0;min-height:0;height:auto;z-index:0}
+#mmMainWrap .slot .screen video{z-index:auto}
+#mmMainWrap .slot .tool-row,#mmMainWrap .slot .progress-row{
+  position:relative;z-index:60;background:#000;flex:none;
+  transform:translateZ(0);touch-action:pan-x;overscroll-behavior-x:contain;
+  overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;
+}
+/* 与原先的观感一致：进度条在上、按钮行贴底 */
+#mmMainWrap .slot .screen{order:1}
+#mmMainWrap .slot .progress-row{order:2}
+#mmMainWrap .slot .tool-row{order:3}
+/* 主次模式里这两层必须压过 #mmRoot 与 video */
+#mmRoot.show ~ .bottom-bar{z-index:40000;max-width:calc(100vw - 24px);touch-action:pan-x;-webkit-overflow-scrolling:touch}
+#mmRoot.show ~ #mmMask{z-index:60000}
+/* 主次模式：底部给悬浮工具条（bottom-bar 高约 54 + 下边距 12）留一条独立空白带，
+   画面 / 进度条 / 按钮行 / 悬浮条 四者纵向排开，谁也不会压住谁 */
+#mmRoot{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 68px)}
+/* UC/X5：设置面板改成整屏面板（底部 sheet 在 UC 的 dvh 下容易被裁掉按钮） */
+html.mmUc #mmMask{align-items:stretch;padding:0}
+html.mmUc #mmMask .mm-sheet{
+  max-width:none;max-height:none;width:100%;height:100%;border-radius:0;border:none;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 22px);
+  box-shadow:none;
+}
 </style>
 </head>
 <body>
@@ -3284,7 +3316,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v130';
+      t.textContent = '344553 + v131';
       t.style.background = '';
       t.style.color = '';
     }
@@ -6425,7 +6457,11 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
   /* 给「更多」菜单和工具条面板一个稳定入口：不在主次模式就先切进去，再打开设置 */
   window.__mmOpenSettings = function () {
     try {
-      if (!inMmMode()) { const b = document.getElementById('bMode'); if (b) b.click(); }
+      /* 只看 #mmRoot 是否显示：inMmMode() 依赖音频状态，某些时刻会误判成"没进主次"，
+         于是一点设置反倒把主次模式退掉，看着就是"点了没反应 / 点不出来" */
+      const root = document.getElementById('mmRoot');
+      if (root && root.classList.contains('show')) { try { openSetting(); } catch (e) {} return; }
+      const b = document.getElementById('bMode'); if (b) b.click();
       setTimeout(function () { try { openSetting(); } catch (e) {} }, 700);
     } catch (e) {}
   };
@@ -10961,7 +10997,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v130</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v131</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10975,7 +11011,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v130';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v131';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
