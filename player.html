@@ -332,6 +332,12 @@ body.plOn .bottom-bar{z-index:14050}
 /* UC / X5 系内核会把 video 画进独立合成图层，任何浮层都压不住它；
    主次模式改成"不重叠"：底部给悬浮工具条留出高度，图层面板再乱也盖不到 */
 html.mmUc #mmRoot{padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 76px)}
+/* UC/X5 的 video 会逃出容器盖住下方的工具行：把画面关进独立层叠上下文，
+   再把工具行抬到它上面，并明确允许横滑 */
+html.mmUc .screen{isolation:isolate;contain:paint}
+html.mmUc .slot{isolation:isolate}
+html.mmUc .tool-row,html.mmUc .progress-row{position:relative;z-index:6;touch-action:pan-x;overscroll-behavior-x:contain}
+html.mmUc .bottom-bar{touch-action:pan-x;overscroll-behavior-x:contain}
 #mmStage{flex:1;display:flex;min-height:0;min-width:0;gap:3px;padding:2px}
 
 /* 主画面 */
@@ -2035,6 +2041,8 @@ function openMore(slot) {
     { icon: ICON.full, label: '全屏', cb: () => { if (window.__mmImmersive && window.__mmImmersive.tryEnter(slot)) { closeMore(); return; } slot.enterFullscreen(); closeMore(); } },
     { txt: CONFIG.SPEEDS[slot.speedIdx] + '×', label: '倍速', cb: () => { slot.cycleSpeed(); closeMore(); } },
     ...(slot.isMmSlot ? [{ txt: '独', label: isSolo ? '取消独享' : '独享', on: isSolo, cb: () => { toggleSolo(slot); closeMore(); } }] : []),
+    /* 主次模式的设置入口也放到「更多」里：主窗浮层一旦被视频盖住，双击画面这条路就断了 */
+    ...(slot.isMmSlot ? [{ txt: '⚙', label: '主次播放设置', cb: () => { closeMore(); window.__mmOpenSettings && window.__mmOpenSettings(); } }] : []),
     { icon: ICON.rotate, label: '旋转', cb: () => { slot.rotate(); closeMore(); } },
     { icon: ICON.fit, label: slot.fitCover ? '完整显示' : '铺满', on: slot.fitCover, cb: () => { slot.toggleFit(); closeMore(); } },
     { icon: ICON.snap, label: '截图', cb: () => { slot.snap(); closeMore(); } },
@@ -3276,7 +3284,7 @@ class Slot {
       t.style.background = '#b3261e';
       t.style.color = '#fff';
     } else {
-      t.textContent = '344553 + v129';
+      t.textContent = '344553 + v130';
       t.style.background = '';
       t.style.color = '';
     }
@@ -6414,6 +6422,13 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
     if (mmMask.classList.contains('show')) sheetTimer = setTimeout(closeSetting, 3000);
   }
   function openSetting() { mmMask.classList.add('show'); armSheetTimer(); }
+  /* 给「更多」菜单和工具条面板一个稳定入口：不在主次模式就先切进去，再打开设置 */
+  window.__mmOpenSettings = function () {
+    try {
+      if (!inMmMode()) { const b = document.getElementById('bMode'); if (b) b.click(); }
+      setTimeout(function () { try { openSetting(); } catch (e) {} }, 700);
+    } catch (e) {}
+  };
   function closeSetting() { clearSheetTimer(); mmMask.classList.remove('show'); }
   /* 弹窗内任何点击都重置 3 秒倒计时 */
   mmMask.addEventListener('pointerdown', armSheetTimer, true);
@@ -10946,7 +10961,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
 </script>
 <style>#verTag{position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:9999;font:600 11px/1 -apple-system,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:4px 7px;border-radius:6px;pointer-events:auto;-webkit-user-select:none;user-select:none}
 /* 诊断关闭时读数面板一律不显示；打开时 JS 会用行内 display:block 覆盖它 */
-#dbgTag{display:none}</style><div id="verTag">344553 + v129</div>
+#dbgTag{display:none}</style><div id="verTag">344553 + v130</div>
 <script>
 /* 长按版本号 1.2 秒：打开/关闭诊断（读数面板 + 日志按钮 + 各项采样） */
 (function(){
@@ -10960,7 +10975,7 @@ window.addEventListener('resize', () => state.slots.forEach(s => s.fitRotated &&
       window.DIAG_ON = !window.DIAG_ON;
       if (window.DIAG_ON) window.__diagStart();
       else window.__diagStart();
-      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v129';
+      t.textContent = (window.DIAG_ON ? '诊断开 · ' : '') + '344553 + v130';
     }, 1200);
   });
   ['pointerup','pointercancel','pointerleave'].forEach(function(ev){
@@ -12307,6 +12322,8 @@ window.__plLanScan = function(){
       <button id="tbDone">完成</button>
     </div>
     <div class="tb-tip">点按即可添加或移除，按住拖动可调整顺序</div>
+    <button id="tbMmSet" style="display:block;width:100%;margin:2px 0 10px;padding:11px;border-radius:12px;
+      border:1px solid rgba(201,166,255,.55);background:rgba(201,166,255,.12);color:#e7dcff;font:600 14px/1.2 -apple-system,sans-serif">⚙ 主次播放设置</button>
     <div class="tb-sec">显示在工具条上<b id="tbCount"></b></div>
     <div class="tb-grid" id="tbOn"></div>
     <div class="tb-sec">点按添加</div>
@@ -12457,6 +12474,8 @@ window.__plLanScan = function(){
     if (mask && mask.classList.contains('show')) close(); else open();
   });
   var bd = document.getElementById('tbDone'); if (bd) bd.addEventListener('click', close);
+  var tms = document.getElementById('tbMmSet');
+  if (tms) tms.addEventListener('click', function () { close(); if (window.__mmOpenSettings) window.__mmOpenSettings(); });
   var br = document.getElementById('tbReset');
   if (br) br.addEventListener('click', function(){
     order = DEFAULT.slice(); apply(); render(); save();
